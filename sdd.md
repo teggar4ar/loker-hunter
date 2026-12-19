@@ -1,9 +1,9 @@
 # Loker Hunter — Software Design Document (SDD)
 
-> **Versi:** 0.4 (draft)
-> **Tanggal:** 2026-12-18
-> **Status:** Hasil sesi System Architecture & Engineering (keputusan E1–E46, lihat Lampiran A). v0.2 diselaraskan dengan `srs.md` v1.0; v0.3 dengan `srs.md` v1.2 (kanal email, Program Pelatihan, pengaturan lewat web). v0.4 diselaraskan dengan `srs.md` v1.3: hasil tinjauan SRS–SDD dan sesi grilling (lihat SRS Lampiran D.6 dan Lampiran B SDD).
-> **Dokumen acuan:** `srs.md` v1.3 (Software Requirements Specification). SDD ini menjelaskan **bagaimana** requirement di SRS dipenuhi.
+> **Versi:** 0.5 (draft)
+> **Tanggal:** 2026-12-19
+> **Status:** Hasil sesi System Architecture & Engineering; keputusan arsitektur yang masih berlaku ada di Lampiran A (riwayat lengkap di `CHANGELOG.md`). v0.5 mengikuti `srs.md` v1.4: SRS memindahkan riwayat perubahan ke `CHANGELOG.md` dan menetapkan satu rumah kanonik per aturan (SRS §1.6), sementara SDD menyimpan keputusan arsitektur aktif di Lampiran A.
+> **Dokumen acuan:** `srs.md` v1.4 (Software Requirements Specification) dan `CHANGELOG.md` (riwayat keputusan dan perubahan). SDD ini menjelaskan **bagaimana** requirement di SRS dipenuhi.
 > **Lisensi proyek:** MIT.
 
 **Cara membaca.** ID seperti `FR-AI-05`, `NFR-SEC-15`, `BR-19`, dan `AC-03` menunjuk requirement di SRS. Bila SDD dan SRS berbeda tentang **apa** yang harus dilakukan sistem, SRS yang berlaku. Bila berbeda tentang **bagaimana**, SDD yang berlaku. SRS tidak diulang di sini: tujuan, kebutuhan pengguna, aturan, angka default, dan kriteria penerimaan hanya ada di SRS. Bagian §10 memetakan setiap requirement ke komponen desain dan cara verifikasinya.
@@ -1225,7 +1225,7 @@ services:
 
 - Satu jaringan internal Docker; hanya `caddy` yang memetakan port ke host.
 - Egress dari `worker`: SMTP pada port 25/465/587/2525 ke host yang diisi pemilik; tidak ada ingress tambahan.
-- MySQL hanya bisa dijangkau container lain di jaringan itu (keputusan arsitektur E18).
+- MySQL hanya bisa dijangkau container lain di jaringan itu (keputusan arsitektur E1).
 - Firewall host: hanya 80, 443, dan SSH; SSH memakai kunci, tanpa login password. Opsi **Tailscale**: port publik bisa ditutup dan akses lewat jaringan pribadi (`NFR-OPS-02`).
 - Domain dan DNS **diurus pemilik** (A/AAAA ke IP VPS); Caddy menerbitkan sertifikat otomatis setelah domain mengarah ke VPS. Sampai domain siap, aplikasi bisa dicoba lewat Tailscale atau tunnel lokal.
 
@@ -1567,30 +1567,27 @@ Setiap requirement di SRS dipetakan ke **komponen desain**, **bagian SDD** tempa
 
 ---
 
-## Lampiran A. Log keputusan arsitektur
+## Lampiran A. Keputusan arsitektur
 
-Keputusan hasil sesi System Architecture & Engineering. Bila ada keputusan yang digantikan, yang berlaku adalah yang terbaru.
+Keputusan arsitektur yang masih berlaku. Riwayat lengkap (termasuk keputusan yang digantikan) ada di `CHANGELOG.md`.
 
 | ID | Topik | Keputusan | Bagian SDD |
 |---|---|---|---|
 | E1 | Jumlah container | Lima: Caddy, web, collector, worker, MySQL | §3.4, §7.3 |
-| E2 | Bentuk halaman | Server-rendered; **digantikan E16** (Inertia/React). Risiko kecepatan ditutup anggaran bundel E22 | §3.11 |
 | E3 | Database | MySQL di container sendiri | §3.11, §4 |
 | E4 | CI/CD | GitHub Actions → GHCR; deploy manual; dua image | §7.5 |
 | E5 | HTTPS | Caddy | §7.2–7.4 |
 | E6 | Inti penilaian | `App\Core` murni di dalam monolit | §3.7 |
 | E7 | MySQL | MySQL resmi 8.4 LTS | §4.1 |
-| E8 | Antar-proses | Antrean database + scheduler; **dirinci oleh E20** | §3.5 |
+| E8 | Antar-proses | Antrean database + scheduler | §3.5 |
 | E9 | Framework | Laravel | §3.11 |
-| E10 | Akses data | Eloquent + query builder; migrasi kecil; **dirinci oleh E20** | §4.1, §4.8 |
-| E11 | Config | Berkas config; **digantikan E18, lalu E32** | §4.6 |
-| E12 | CLI evaluasi | Di VPS lewat `docker compose run`; fixtures di volume; hasil di DB; **diperluas E33** (evaluasi juga dari web) | §5.8, §8.6 |
+| E10 | Akses data | Eloquent + query builder; migrasi kecil | §4.1, §4.8 |
+| E12 | CLI evaluasi | Di VPS lewat `docker compose run`; fixtures di volume; hasil di DB | §5.8, §8.6 |
 | E13 | Backup | Cron host → container sekali jalan → age → S3 | §7.7 |
-| E14 | Pilihan konvensional | Disetujui; **sebagian dirinci E20** | §3.12 |
+| E14 | Pilihan konvensional | Disetujui | §3.12 |
 | E15 | Lisensi | MIT | §1, §6.9 |
 | E16 | Front-end | Inertia + React + TypeScript + Material UI | §3.11 |
 | E17 | Bahasa collector | Seluruhnya PHP; Chrome dari PHP di balik `PageRenderer` | §3.9 |
-| E18 | Format config | File config Laravel + daftar acuan YAML/JSON berversi; rahasia di environment; **digantikan E32** | §4.6 |
 | E19 | Container web | Caddy + PHP-FPM | §7.3 |
 | E20 | Konvensi Laravel | Antrean DB dua nama, scheduler di worker, Eloquent/query builder, dsb. | §3.5, §3.12, §4.1 |
 | E21 | Aset front-end | Disalin ke image Caddy dan disajikan Caddy | §7.3 |
@@ -1601,15 +1598,14 @@ Keputusan hasil sesi System Architecture & Engineering. Bila ada keputusan yang 
 | E26 | Memori container | MySQL ±768 MB, collector ±1,2 GB, web ±384 MB, worker ±512 MB (sejak E33), Caddy ±64 MB, swap | §7.9 |
 | E27 | Banyak proses per container | Supervisor dengan restart berkala | §3.4 |
 | E28 | Paralelisme collector | Dua proses; lock di DB dengan heartbeat per langkah | §3.9 |
-| E29 | Akun tunggal | Dari environment lewat `user:sync`; sesi di DB; **digantikan E34** | §6.2 |
 | E30 | Konvensi lanjutan | Disetujui | §3.12 |
-| E31 | Kanal notifikasi | Email lewat mailer Laravel (SMTP sebagai transport acuan), menggantikan Telegram; **diperluas E41** (SMTP satu-satunya transport MVP). Alasan: preferensi pemilik. Trade-off diterima: push kurang instan, risiko spam, penyedia email sebagai dependensi | §3.10, §5.5 |
-| E32 | Pengaturan | Default di kode, override di database lewat web, versi append-only, empat tingkat M/S/D/T; hanya kredensial infrastruktur di environment; **diperluas E42, E46** (daftar acuan berversi, reset, mode token, plafon wajib) | §3.13, §4.3, §4.6 |
-| E33 | Evaluasi dari web | Antrean `evaluation` (satu proses), per kasus, pengaturan dibekukan, konfirmasi perkiraan biaya, hitungan pemakaian hold-out; `--reveal` dan `--debug-dump` tetap CLI; worker ±512 MB; **diperluas E38, E39** (dua tahap dalam satu grup, lock bersama, fixtures CLI-only) | §3.14, §8.6 |
+| E31 | Kanal notifikasi | Email lewat mailer Laravel; SMTP satu-satunya transport MVP; alasan: preferensi pemilik. Trade-off diterima: push kurang instan, risiko spam, penyedia email sebagai dependensi | §3.10, §5.5 |
+| E32 | Pengaturan | Default di kode, override di database lewat web, versi append-only, empat tingkat M/S/D/T; hanya kredensial infrastruktur di environment; daftar acuan berversi, reset, mode token, plafon wajib | §3.13, §4.3, §4.6 |
+| E33 | Evaluasi dari web | Antrean `evaluation` (satu proses), per kasus, pengaturan dibekukan, konfirmasi perkiraan biaya, hitungan pemakaian hold-out; `--reveal` dan `--debug-dump` tetap CLI; worker ±512 MB | §3.14, §8.6 |
 | E34 | Akun | Dibuat lewat kode setup di log; `user:reset` untuk pemulihan; hash argon2id di database; konfirmasi password untuk aksi sensitif | §6.2 |
 | E35 | Pengaman rahasia dan tujuan koneksi | Enkripsi `APP_KEY`, write-only, input ulang rahasia saat tujuan diganti, `ALLOW_LOCAL_ENDPOINTS` (LLM dan SMTP), tiga pengguna database, collector tanpa `APP_KEY` | §6.6, §6.8 |
 | E36 | Tautan email | Individual ke URL lowongan asli yang tersimpan; digest dan operasional ke `APP_URL` | §3.10, §5.5 |
-| E37 | Jenis lowongan | "Management Trainee" menjadi Program Pelatihan; kata kunci di daftar acuan (database); prioritas atas Fresh Graduate; **diperluas E42, E43** (`match_mode`, `level`, `fields`) | §4.4, §5.7 |
+| E37 | Jenis lowongan | "Management Trainee" menjadi Program Pelatihan; kata kunci di daftar acuan (database); prioritas atas Fresh Graduate | §4.4, §5.7 |
 | E38 | Gate dua tahap dan lock evaluasi | Satu aksi gate = dua run berurutan otomatis dalam satu `gate_group_id` (`pass_no` 1–2); run kedua `skipped` dan grup gagal bila run pertama gagal; hanya grup lulus menulis `validated_versions`. Lock eksklusif `evaluation_lock` bersama web dan CLI (`holder`, heartbeat 30 dtk, TTL 5 mnt, `LockSweeperJob`); `eval:run` tanpa flag berparitas dengan gate web | §3.14, §4.3, §4.8, §5.2, §5.8 |
 | E39 | Identitas kandidat dan fixtures | `version_hash` tanpa `structured_mode`; `structured_mode` per slot disimpan di run dan versi tervalidasi, dibandingkan `GateEvaluator`, masuk `candidate_key` (bersama `version_hash` tiap slot, hash prompt, `rules_hash`). Hold-out dihitung sekali per `candidate_key` per `test_set_version` aktif sejak satu hasil kasus tersimpan. Fixtures 40+10+10 dengan komposisi dan label lengkap (`FixtureStatus`); hanya CLI yang menulis, worker read-only; `--reveal` atomik (file sementara lalu rename), menarik cadangan, menolak bila kosong, menaikkan `test_set_version`, audit `fixture_mutations`, `fixtures_hash` dicatat run berikutnya | §3.14, §4.3, §4.7, §4.8, §6.8 |
 | E40 | Outbox berbasis tarik | Transaksi analisis hanya menyimpan hasil dan state kandidat (`job_notification_state`); `SendOutboxJob` menarik kandidat teratas dan membuat outbox individual; `BuildDigestJob` menyusun digest dari sisa kandidat. Satu run = satu eksekusi `SendOutboxJob` (maks 10 individual, skor tertinggi dulu); jendela kirim = `min(penutupan jendela kandidat, eligible_at + 24 jam)`; kandidat terlewat dicatat `missed_at`/`missed_reason`. `dedupe_key` unik non-null (`job:{id}:individual:first`, `job:{id}:individual:upgrade`, `digest:{tanggal_WIB}`, `operational:{episode_key}`); `window_id` informasional; N digest default 10 (rentang 1–50) | §3.10, §4.3, §4.8, §5.5 |
@@ -1619,41 +1615,3 @@ Keputusan hasil sesi System Architecture & Engineering. Bila ada keputusan yang 
 | E44 | Pemisahan ekstraksi dan analisis | `is_ambiguous`, `scope` (`umum`/`spesifik`), `gate_strictness` (`tegas`/`lunak`) dikeluarkan tahap ekstraksi; analisis hanya status + bukti per requirement. Requirement gerbang dievaluasi untuk eligibility tetapi dikeluarkan dari skor, coverage, dan syarat minimal 2 requirement; `nilai_peran` bukan requirement; soft skill = kategori `lainnya` berbobot 1 (3 bila wajib) | §2.6, §3.7, §4.3, §5.7, §8.3 |
 | E45 | Collector, render, status, dan Tes sumber | Tidak pernah render tanpa sandbox penuh; bila tidak tersedia di produksi, jalur render dinonaktifkan seluruhnya dan hanya fetch statis; sumber `butuh_render` gagal dengan alasan butuh render; teks statis <300 karakter dari sumber lain → `tidak_dapat_dinilai` alasan `teks_pendek` tanpa LLM; pemicu render = daftar tetap di kode (case-insensitive). Urutan status detail baru: deadline < hari ini WIB → `kedaluwarsa`, soft-404 pertama → `tidak diketahui`, selain itu `aktif` (deadline hari ini tetap `aktif` sampai 23:59 WIB); `SoftNotFoundRecheckJob` fetch langsung URL untuk semua jenis sumber (≤6 jam dalam jendela, 3 hari di luar), `LightRecheckJob` 14 hari hanya sumber normal tanpa deadline (maks 20/sumber/run). `TestSourceJob` di antrean collector dengan `source_locks`/`render_lock`/slot paralel yang sama, ditolak tanpa menunggu bila sumber sedang di-crawl, crawl terjadwal saat tes ditunda ke siklus berikutnya; kriteria 0/1–2/≥3 kandidat; tes ulang gagal sumber Aktif jadi peringatan tanpa reset baseline/hitungan, sumber baru gagal → Bermasalah | §2.5, §3.5, §3.9, §4.3, §5.3, §5.10 |
 | E46 | Pengaturan, LLM, dan operasional | Reset `DELETE /settings/{bagian}/{key}` menghapus override dan menulis versi baru; mode token (harga kedua slot tidak lengkap): tanpa biaya untuk slot itu, ambang biaya nonaktif, kuota efektif 100, token tetap dicatat, banner permanen menyebut slot; Tes koneksi/`llm:check` satu panggilan kecil per profil yang diuji, `last_test_ok` per profil dan kembali "belum diuji" bila model/endpoint/kunci berubah; `llm_calls` menambah `profile_id` dan `evaluation_run_id`; "Tidak ada preferensi" dihitung terisi per dimensi; `settings` hanya tingkat M/S; port SMTP masuk pemicu konfirmasi password; `SecretReader` hanya worker + CLI | §3.8, §3.13, §4.3, §5.2, §5.5, §5.8, §5.9, §6.8 |
-
----
-
-## Lampiran B. Perubahan
-
-### B.1 Perubahan v0.4
-
-Ringkasan penyelarasan SDD terhadap `srs.md` v1.3 (SRS Lampiran D.6). Bila ada beda, D.6 SRS berlaku.
-
-| # | Perubahan | Bagian SDD |
-|---|---|---|
-| 1 | Evaluasi gate dua tahap otomatis dalam satu grup (`gate_group_id`, `pass_no`); hanya grup lulus menulis `validated_versions`; lock evaluasi eksklusif `evaluation_lock` bersama web/CLI (heartbeat 30 dtk, TTL 5 mnt, `LockSweeperJob`); `eval:run` tanpa flag berparitas dengan gate web | §3.14, §4.3, §4.8, §5.2, §5.8, §8.6 |
-| 2 | `version_hash` tanpa `structured_mode`; `structured_mode` per slot disimpan di run/versi tervalidasi, dibandingkan `GateEvaluator`, masuk `candidate_key`; perubahan `structured_mode` membuat evaluasi usang dan mematikan notifikasi lowongan | §3.8, §3.13, §4.3, §5.2, §5.7 |
-| 3 | Hold-out dihitung sekali per `candidate_key` per `test_set_version` aktif sejak satu hasil kasus tersimpan (termasuk run batal/gagal); `--reveal` atomik menaikkan `test_set_version`, menarik cadangan, menolak bila habis, audit `fixture_mutations`; `fixtures_hash` dicatat run berikutnya; versi live tetap berlaku sampai evaluasi berikutnya | §3.14, §4.3, §4.8, §5.2 |
-| 4 | Fixtures 40 nyata (20 kalibrasi + 20 hold-out) + 10 sintetis + 10 cadangan; komposisi minimal 5 "Tidak diketahui", 4 Program Pelatihan (3 nama + 1 hard negative), label lengkap (`FixtureStatus`); worker read-only, hanya CLI yang menulis; peringatan biaya sebelum evaluasi | §3.14, §4.7, §5.2, §5.10, §6.8, §7.3 |
-| 5 | Outbox berbasis tarik: transaksi analisis tidak menulis outbox; `SendOutboxJob` maks 10 individual/run (skor tertinggi dulu), kelebihan ke digest; jendela kirim `min(penutupan jendela kandidat, eligible_at + 24 jam)`; `missed_at`/`missed_reason` + badge "Notifikasi terlewat"; `dedupe_key` unik non-null, `window_id` informasional; N digest default 10 (1–50) | §2.4, §2.8, §3.10, §4.3, §4.8, §5.2, §5.5 |
-| 6 | SMTP satu-satunya transport MVP + pemetaan kode (421/450/451/452, 530/534/535/538, 550–554 & 5xx lain); plafon harian wajib default 100 (1–1000), cadangan 10; status `notifications.operational` turunan; kunci episode operasional; ambang `max(threshold, 80)` untuk jenis/level tidak diketahui (sekali); badge "Level tidak diketahui"/"Jenis tidak diketahui"; alasan email dari kalimat pertama `reasoning` maks 200 karakter; definisi tunggal "Dianalisis terlambat" | §3.10, §4.3, §5.5, §5.9, §2.8, §2.4 |
-| 7 | `reference_list_versions` append-only (snapshot + hash); `reference_state.applied_version`/`applied_hash`; `match_mode` kata kunci + inferensi UI; `ReferenceConfig` ke prefilter; impor YAML ke draf; perubahan daftar ekstraksi memicu re-ekstraksi + auto-retry tahap `ekstraksi`, kata kunci hanya jenis + prefilter | §3.7, §3.13, §4.3, §4.6, §4.8, §5.2, §5.7, §5.10 |
-| 8 | `jobs_posting.fields` JSON array, `level` enum resmi, `qualifications`, `description`, `published_at`, `salary_text`, `tahap_gagal`; `analyses` dua tanggal acuan (`duration_reference_date`, `age_reference_date`); `not_assessable_reason` tunggal dengan prioritas (`teks_pendek` sebelum ekstraksi tanpa LLM); auto-retry `analisis_gagal` per tahap, retry manual tanpa reset; `llm_calls` menambah `profile_id` dan `evaluation_run_id` | §2.4, §2.5, §2.8, §3.10, §4.3, §4.4, §5.7 |
-| 9 | Ekstraksi mengeluarkan `is_ambiguous`, `scope`, `gate_strictness`; analisis hanya status + bukti; requirement gerbang keluar dari skor/coverage/syarat minimal 2; `nilai_peran` bukan requirement; soft skill kategori `lainnya` berbobot 1 (3 bila wajib) | §2.6, §3.7, §4.3, §5.7, §8.3 |
-| 10 | Render tidak pernah tanpa sandbox penuh; bila tidak tersedia jalur render dinonaktifkan (sumber `butuh_render` gagal dengan alasan butuh render, teks statis <300 karakter → `teks_pendek` tanpa LLM); pemicu render daftar tetap di kode; urutan status detail baru (deadline → soft-404 → aktif); `SoftNotFoundRecheckJob` semua jenis sumber, `LightRecheckJob` 14 hari; `TestSourceJob` di antrean collector (lock/slot sama, tolak saat crawl, crawl tertunda bila tes berjalan), kriteria 0/1–2/≥3 kandidat; tes ulang sumber Aktif gagal jadi peringatan; TBD-02/04/05 ditutup | §2.5, §2.8, §3.5, §3.9, §4.3, §5.3, §5.10, §6.6, §8.3, §8.9 |
-| 11 | Mode token (harga satu slot belum lengkap); Tes koneksi/`llm:check` per profil dengan reset "belum diuji"; `DELETE /settings/{bagian}/{key}` menulis versi baru; `settings` hanya tingkat M/S; port SMTP masuk pemicu konfirmasi; "Tidak ada preferensi" dihitung terisi per dimensi | §3.8, §3.13, §4.3, §5.2, §5.5, §5.8, §5.9 |
-| 12 | Editorial dan matriks: rujukan SRS v1.3, AC-01–AC-07, pengecualian `/setup` di §8.5 dan §6.3, NFR-SEC-02 tanpa "sidik jari", NFR-TECH-01 model per profil + evaluasi web/CLI, lampiran keputusan E38–E46 dan perluasan E31–E33/E37, §9.3 tanpa TBD-05, §10.5 | §1.2, §1.5–1.6, §2.4, §5.2, §5.8, §6.3, §8.5, §9.3, §10, Lampiran A |
-
-### B.2 Perubahan v0.3 (riwayat)
-
-Ringkasan penyelarasan SDD terhadap SRS v1.2 (SRS Lampiran D.3 dan D.4). Bila ada beda, D.4 SRS berlaku.
-
-| # | Perubahan | Bagian SDD |
-|---|---|---|
-| 1 | Kanal notifikasi Telegram menjadi email (mailer, SMTP acuan); outbox tanpa `part_no`; plafon harian; tautan individual ke lowongan asli | §2, §3.10, §4.3, §5.5, §5.9, §7 |
-| 2 | Jenis lowongan "Management Trainee" menjadi Program Pelatihan; kata kunci di daftar acuan | §4.4, §4.6, §5.7, §8.3, §8.6 |
-| 3 | Pengaturan di web: modul `App\Settings`, tingkat M/S/D/T, versi append-only, rahasia terenkripsi | §3.13, §4.3, §4.6, §6.8 |
-| 4 | Profil LLM dan slot; evaluasi dari web; antrean `evaluation` | §3.8, §3.14, §5.2, §8.6 |
-| 5 | Akun lewat kode setup; `user:reset`; konfirmasi password | §5.2, §5.8, §6.2 |
-| 6 | Pengaman tujuan koneksi, `ALLOW_LOCAL_ENDPOINTS`, tiga pengguna database | §6.6, §6.8, §7.3 |
-| 7 | Memori worker ±512 MB; total ±2,9 GB | §3.4, §7.3, §7.9 |
-| 8 | Keputusan baru E31–E37; E11, E12, E18, E29 digantikan atau diperluas | Lampiran A |
