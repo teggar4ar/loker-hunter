@@ -1,0 +1,1659 @@
+# Loker Hunter — Software Design Document (SDD)
+
+> **Versi:** 0.4 (draft)
+> **Tanggal:** 2026-12-18
+> **Status:** Hasil sesi System Architecture & Engineering (keputusan E1–E46, lihat Lampiran A). v0.2 diselaraskan dengan `srs.md` v1.0; v0.3 dengan `srs.md` v1.2 (kanal email, Program Pelatihan, pengaturan lewat web). v0.4 diselaraskan dengan `srs.md` v1.3: hasil tinjauan SRS–SDD dan sesi grilling (lihat SRS Lampiran D.6 dan Lampiran B SDD).
+> **Dokumen acuan:** `srs.md` v1.3 (Software Requirements Specification). SDD ini menjelaskan **bagaimana** requirement di SRS dipenuhi.
+> **Lisensi proyek:** MIT.
+
+**Cara membaca.** ID seperti `FR-AI-05`, `NFR-SEC-15`, `BR-19`, dan `AC-03` menunjuk requirement di SRS. Bila SDD dan SRS berbeda tentang **apa** yang harus dilakukan sistem, SRS yang berlaku. Bila berbeda tentang **bagaimana**, SDD yang berlaku. SRS tidak diulang di sini: tujuan, kebutuhan pengguna, aturan, angka default, dan kriteria penerimaan hanya ada di SRS. Bagian §10 memetakan setiap requirement ke komponen desain dan cara verifikasinya.
+
+---
+
+## 1. Introduction
+
+### 1.1 Latar belakang dan konteks bisnis
+
+Latar belakang masalah, tujuan produk, dan konteks bisnis (proyek pribadi satu pengguna, open source MIT, anggaran, netral bidang dan wilayah) ada di SRS §1.4 dan §2. Dokumen ini hanya menjelaskan rancangannya.
+
+### 1.2 Dampak konteks pada desain
+
+| Konteks (SRS) | Dampak pada desain |
+|---|---|
+| Biaya kecil, satu VPS (SRS §2.4: CN-02, CN-03) | Dua slot model, prefilter deterministik, kuota harian, lima container dengan batas memori |
+| Dibuka untuk komunitas, netral bidang dan wilayah (CN-06) | Daftar acuan di database, diedit lewat web (§4.6); tidak ada bidang yang di-hardcode |
+| Skor adalah indikator, bukan keputusan (CN-07) | Skor dihitung backend dari status requirement berkutipan; analisis append-only |
+| Semua pengaturan non-infrastruktur lewat web (CN-09) | Modul pengaturan: default di kode, override di database, rahasia terenkripsi (§3.13, §4.3, §6.8) |
+
+### 1.3 Tujuan desain
+
+| # | Tujuan | Wujud dalam desain |
+|---|---|---|
+| T1 | Mengumpulkan lowongan dari halaman career yang beragam dengan sopan dan aman | Collector bertahap (feed → HTML statis → render), kepatuhan robots.txt, anti-SSRF, batas per domain (§3.9, §6.6) |
+| T2 | Penilaian transparan dan bisa ditelusuri | Skor dihitung backend dari status requirement berkutipan; analisis append-only; snapshot profil (§3.7, §4) |
+| T3 | Mengurangi halusinasi LLM | LLM tidak memberi skor; kutipan wajib dan diverifikasi; payload minim; keluaran divalidasi skema (§3.8, §6.7) |
+| T4 | Notifikasi relevan, satu kali, tanpa banjir | Eligibility ketat, jendela waktu efektif dan jendela kirim, outbox berbasis tarik dengan `dedupe_key`, release gate (§2.7, §3.10) |
+| T5 | Murah dan terkendali | Dua slot model, prefilter deterministik, kuota harian, batas biaya aktif hanya bila kedua slot berharga lengkap; mode token bila belum (§3.5, §3.8) |
+| T6 | Aman untuk dijalankan di internet publik | Satu pintu masuk (Caddy), sesi server-side, CSRF, rate limit, data minim, rahasia terenkripsi (§6) |
+| T7 | Netral bidang, wilayah, dan penyedia LLM | Daftar acuan di database; dua jenis endpoint LLM; profil LLM dan dua slot (§3.8, §4.6) |
+| T8 | Kualitas AI terukur sebelum notifikasi menyala | Evaluasi dari web atau CLI, gate dua tahap otomatis dalam satu grup, lock evaluasi bersama, runtime monitor (§3.14, §8.6) |
+| T9 | Mudah dirawat satu orang | Satu aplikasi Laravel, satu image, antrean di database, tanpa komponen tambahan (§3.1) |
+| T10 | Diatur tanpa menyentuh server | Semua pengaturan non-infrastruktur lewat web dengan default di kode (§3.13) |
+
+### 1.4 Ruang lingkup desain
+
+**Dicakup:** web app berautentikasi, pengumpulan lowongan, ekstraksi dan analisis AI, notifikasi email satu arah, pengelolaan profil/pengaturan/sumber (termasuk daftar acuan, profil LLM, dan email), evaluasi lewat web atau CLI, deploy ke satu VPS, backup.
+
+**Tidak dicakup** (mengikuti SRS §1.4 dan §3.5.2): auto-apply, CV generator, multi-user, upload CV PDF, interaksi dua arah lewat kanal notifikasi, dashboard statistik, embedding, ekstraksi PDF, paket preset per negara/bidang, multi-bahasa antarmuka, autentikasi dua faktor, unggah fixtures evaluasi lewat web, penyedia LLM cadangan otomatis, batch API, auto-stop per sumber, dedupe lanjutan.
+
+### 1.5 Istilah desain
+
+Istilah domain (sumber, lowongan, `first_seen`, gerbang, prefilter, slot, versi model, release gate, waktu efektif, daftar acuan, ID entri buram, dan lainnya) didefinisikan di SRS Lampiran A dan tidak diulang. Berikut istilah yang khusus untuk desain.
+
+| Istilah | Arti |
+|---|---|
+| Inti penilaian | Namespace PHP murni `App\Core` yang berisi seluruh logika skor, gerbang, prefilter, confidence, dan eligibility |
+| Outbox | Tabel transaksional untuk pesan notifikasi (email) yang akan/sudah dikirim |
+| Pipeline berbasis tarik | Ekstraksi dan analisis dipilih dari database oleh `PipelineTick` menurut prioritas dan kuota, bukan lewat antrean per lowongan (§3.5) |
+| Snapshot profil-LLM | Payload minim profil yang dikirim ke LLM, disimpan per versi profil (§4.3) |
+| Pengaturan efektif | Nilai pengaturan setelah default di kode ditimpa override dari database; dibaca sebagai `SettingsSnapshot` per pekerjaan (§3.13) |
+| Profil LLM | Satu set koneksi dan model LLM bernama; slot memilih satu profil aktif (§3.8, §4.3) |
+| Pasangan profil | Profil slot `extraction` ditambah profil slot `analysis`; unit yang dievaluasi dan dicatat lulus (§3.14) |
+| Kode setup | Kode sekali pakai di log untuk membuat akun pertama atau memulihkan akses (§6.2) |
+| Mode token | Keadaan saat salah satu slot belum berharga lengkap: biaya slot itu tidak dihitung, ambang biaya nonaktif, kuota efektif = plafon 100, token tetap dicatat (§3.8) |
+| `ReferenceConfig` | Nilai daftar acuan aktif yang diberikan ke `Prefilter`: bidang target, `related_codes`, versi daftar (§3.7, §4.6) |
+
+### 1.6 Ringkasan keputusan arsitektur
+
+| Topik | Keputusan |
+|---|---|
+| Gaya | **Modular monolith** Laravel: satu codebase, satu image, lima container |
+| Bahasa/framework | PHP (versi stabil terbaru yang didukung Laravel), Laravel; front-end Inertia + React + TypeScript + Material UI |
+| Basis data | MySQL 8.4 LTS, `utf8mb4`, waktu UTC |
+| Integrasi antar proses | **Database** sebagai pusat: antrean bawaan Laravel di database, state pipeline, outbox, lock |
+| Penilaian | Inti PHP murni, dipakai bersama oleh worker, web, dan CLI |
+| LLM | Dua jenis endpoint (OpenAI-compatible, Anthropic-compatible), profil LLM dan dua slot, dipilih lewat pengaturan web |
+| Pengaturan | Default di kode, override di database lewat web, rahasia terenkripsi dengan `APP_KEY`; hanya kredensial infrastruktur di environment |
+| Notifikasi | Email lewat mailer Laravel; SMTP satu-satunya transport MVP; outbox berbasis tarik dengan `dedupe_key` |
+| Evaluasi kualitas | Gate dua tahap otomatis dalam satu grup; lock evaluasi eksklusif di database; hanya CLI yang menulis fixtures |
+| Render halaman dinamis | Chrome headless dikendalikan dari PHP, di balik satu antarmuka; tanpa sandbox penuh jalur render dinonaktifkan |
+| Deploy | Docker Compose di satu VPS, Caddy untuk HTTPS, image dari GHCR, tarik manual |
+| Lisensi | MIT |
+
+---
+
+## 2. Functional design
+
+### 2.1 Aktor
+
+| Aktor | Peran |
+|---|---|
+| Pemilik | Satu-satunya pengguna. Mengelola profil, pengaturan, dan sumber lewat web; meninjau lowongan; menerima email notifikasi; menjalankan CLI di VPS bila perlu (pemulihan akses, `--reveal`). |
+| Sistem (scheduler + worker + collector) | Mengumpulkan, memproses, menilai, dan mengirim notifikasi sesuai jadwal. |
+| Penyedia LLM | Layanan eksternal untuk ekstraksi dan analisis. |
+| Penyedia email | Layanan SMTP pilihan pemilik; kanal notifikasi satu arah. |
+
+### 2.2 Use case
+
+| ID | Use case | Aktor | Ringkasan alur | Requirement |
+|---|---|---|---|---|
+| UC-01 | Masuk | Pemilik | Membuka halaman, mengisi kredensial; sesi 30 hari sliding; redirect `next` hanya path relatif. | FR-AUTH-01–12 |
+| UC-02 | Mengelola profil | Pemilik | Mengisi 9 kelompok data lewat form; peringatan sebelum simpan bila profil jadi tidak lengkap; perubahan field inti memicu analisis ulang. | FR-PROFILE-01–13 |
+| UC-03 | Mengatur notifikasi dan setelan operasional | Pemilik | Mengubah threshold, jam digest, plafon email, dan setelan operasional di halaman Pengaturan; tidak memicu analisis ulang. | FR-SETTINGS-01–05, 08–09, 14 |
+| UC-04 | Mengelola sumber | Pemilik | Menambah, mengedit, menonaktifkan, menghapus sumber; ubah URL/host/selector mengembalikan status ke Belum dites. | FR-SOURCE-01–03, 14–16 |
+| UC-05 | Menguji sumber | Pemilik | Menekan "Tes sumber"; job latar belakang di antrean collector; ditolak tanpa menunggu bila sumber sedang di-crawl; hasil pratinjau tanpa menyimpan lowongan; lolos → Aktif, tes ulang gagal pada sumber Aktif hanya peringatan. | FR-SOURCE-04–08, 12, FR-COLLECT-14 |
+| UC-06 | Menjalankan sumber sekarang | Pemilik | Menjalankan pipeline penuh untuk satu sumber Aktif. | FR-SOURCE-17 |
+| UC-07 | Menelusuri daftar lowongan | Pemilik | Tab Rekomendasi/Semua, filter, urutan skor, pagination 25. | FR-LIST-01–14 |
+| UC-08 | Melihat detail lowongan | Pemilik | Skor, reasoning, persyaratan berkutipan, skill gap, deskripsi asli sebagai teks, dasar penilaian. | FR-DETAIL-01–12 |
+| UC-09 | Mencoba ulang lowongan gagal | Pemilik | Tombol "Coba lagi" untuk `detail_gagal`/`analisis_gagal`, maksimal 3/hari, satu percobaan tambahan tanpa reset; auto-retry mengikuti perubahan versi per tahap. | FR-DETAIL-10, FR-COLLECT-15, FR-COLLECT-19 |
+| UC-10 | Menandai "bukan lowongan" | Pemilik | Dari hasil Tes sumber atau halaman detail; URL masuk pengecualian sumber. | FR-COLLECT-04, FR-AI-18 |
+| UC-11 | Mengumpulkan lowongan | Sistem | Terjadwal tiap 6 jam; menemukan link, mengambil detail, menjaga status kedaluwarsa. | FR-COLLECT-01–13 |
+| UC-12 | Mengekstrak dan menilai | Sistem | Ekstraksi, prefilter, analisis, validasi, skor, confidence, penyimpanan. | FR-AI-01–22, 28 |
+| UC-13 | Mengirim notifikasi | Sistem | Individual Sangat Cocok, digest Cocok, pesan operasional. | FR-NOTIF-01–18 |
+| UC-14 | Memantau kualitas, biaya, penyedia | Sistem | Runtime monitor, ambang biaya, penanganan error penyedia. | FR-AI-26–27, FR-LLM-09, 14, NFR-COST-06 |
+| UC-15 | Mengevaluasi dan memvalidasi versi | Pemilik (web atau CLI) | Tes koneksi per profil, jalankan evaluasi gate dua tahap otomatis dalam satu grup untuk pasangan profil, catat versi tervalidasi hanya bila grup lulus; nyalakan release gate. | FR-AI-23–25, 29, FR-LLM-13, 17, 18 |
+| UC-16 | Mengganti model/penyedia | Pemilik (web) | Tambah profil kandidat, uji, evaluasi, lalu aktifkan; mengaktifkan pasangan yang belum lulus mematikan notifikasi sampai lulus. | FR-LLM-10–11 |
+| UC-17 | Membuat akun pertama dan memulihkan akses | Pemilik | Membaca kode setup dari log (atau dari `user:reset`), membuat akun di layar `/setup`; kode hangus setelah dipakai. | FR-AUTH-02, 10–12 |
+| UC-18 | Menyelesaikan setup awal | Pemilik | Mengikuti kartu Setup: profil LLM dan Tes koneksi, email dan email uji, profil, sumber pertama, evaluasi. | FR-SETTINGS-06, 12, FR-LLM-12–13, FR-NOTIF-18 |
+| UC-19 | Mengelola daftar acuan | Pemilik | Mengedit draf daftar (termasuk `match_mode` kata kunci), melihat pratinjau dampak, menekan Terapkan (menulis `reference_list_versions`); impor/ekspor YAML (impor menulis draf). | FR-SETTINGS-10–11 |
+| UC-20 | Mengubah aturan penilaian lanjutan | Pemilik | Mengubah bobot atau batas di bagian Penilaian; skor dihitung ulang tanpa LLM; notifikasi mati sampai evaluasi lulus. | FR-SETTINGS-14, FR-AI-25 |
+| UC-21 | Mengelola profil LLM dan email | Pemilik | Menambah profil, Tes koneksi per profil, aktifkan per slot (dengan peringatan); mengatur SMTP (satu-satunya transport MVP) dan mengirim email uji. | FR-LLM-02–13, FR-NOTIF-18, FR-SETTINGS-13 |
+
+### 2.3 Peta halaman
+
+| Halaman | Tujuan | Isi utama | Aksi |
+|---|---|---|---|
+| Login | Masuk | Form kredensial | Masuk |
+| Buat akun | Membuat akun pertama atau memulihkan akses | Kode setup, username, password (hanya ada selama belum ada akun atau saat pemulihan) | Buat akun |
+| Daftar lowongan (utama) | Menemukan lowongan relevan | Tab Rekomendasi/Semua; filter; badge; banner status | Buka detail, ubah filter/halaman |
+| Detail lowongan | Memahami satu lowongan | Header, ringkasan kecocokan, reasoning, persyaratan, skill gap, deskripsi asli, dasar penilaian, state pipeline | Coba lagi, tandai bukan lowongan, buka URL asli |
+| Profil | Mengisi data kandidat | 9 kelompok; status kelengkapan | Simpan (dengan peringatan bila jadi tidak lengkap) |
+| Pengaturan | Mengatur seluruh sistem tanpa menyentuh server | Tujuh bagian: Notifikasi, Email, LLM, Daftar acuan, Penilaian, Operasional, Akun (§2.4) | Simpan per bagian, Tes koneksi, Kirim email uji, Jalankan evaluasi, Terapkan daftar acuan, Lanjutkan |
+| Sumber | Mengelola sumber | Daftar dengan status, jumlah, peringatan "crawl terpotong"; filter status | Tambah/ubah/hapus, Tes sumber, Jalankan sekarang |
+
+Navigasi: bilah atas dengan Daftar, Profil, Sumber, Pengaturan, Keluar. Link di digest dan pesan operasional membuka halaman aplikasi; bila belum login, diarahkan ke Login lalu kembali (`FR-AUTH-04`, `FR-AUTH-07`). Email individual Sangat Cocok menautkan ke lowongan asli di situs sumber, bukan ke aplikasi (`FR-NOTIF-03`).
+
+### 2.4 Perilaku halaman kunci
+
+**Daftar lowongan.** Default: tab Rekomendasi, urut skor tertinggi, hanya lowongan aktif yang eligible dan bukan duplikat. Tab Semua menampilkan state pipeline sebagai badge berkelompok (Antre, Gagal ambil detail, Gagal analisis, Perlu analisis ulang, Tidak dapat dinilai, Ter-exclude) dan kondisi khusus (Level tidak diketahui, Jenis tidak diketahui, Profil versi lama, Prompt/model versi lama, Profil belum lengkap, Dianalisis terlambat, Notifikasi terlewat, Skor dibatasi peran, dan lainnya). Lowongan yang belum pernah dibuka tampil sebagai **baru**; membuka detail menandainya **sudah dilihat** (`FR-LIST-14`).
+
+**Banner.** Di atas daftar, sistem menampilkan satu atau lebih banner: profil belum lengkap; notifikasi lowongan mati beserta alasannya (release gate belum lulus, pause kualitas, versi model belum tervalidasi, kanal email belum terkonfigurasi); bagian yang belum dikonfigurasi (profil LLM, email) beserta tautan ke bagiannya (`FR-SETTINGS-12`); jeda biaya; mode token (batas biaya nonaktif karena satu slot belum berharga lengkap, menyebut slotnya); LLM berhenti karena kunci/kredit ditolak; backlog guard; sumber bermasalah (`NFR-UX-06`, `FR-LLM-09`, `FR-LLM-14`).
+
+**Detail lowongan.** Bagian Header, Ringkasan kecocokan, dan Reasoning selalu terlihat. Ringkasan menampilkan alasan `tidak_dapat_dinilai` bila ada dan badge "Notifikasi terlewat" beserta alasannya; bagian Dasar penilaian menampilkan `tahap_gagal`, versi, serta dua tanggal acuan berlabel (`duration_reference_date` untuk durasi, `age_reference_date` untuk umur, `FR-AI-28`). Persyaratan terbuka default; Skill gap dan Deskripsi asli collapsible. Isi lowongan hanya tampil sebagai teks biasa (`NFR-SEC-16`).
+
+**Profil.** Form per kelompok. Setiap entri pengalaman/proyek punya ID buram yang stabil. Saat disimpan, backend menghitung hash profil-LLM; bila hash berubah, versi profil naik dan satu gelombang analisis ulang dijadwalkan.
+
+**Sumber.** Status Belum dites/Aktif/Bermasalah/Nonaktif. Tombol Tes sumber menampilkan indikator loading dengan polling status job; hasil terakhir tersimpan dan tampil di halaman yang sama.
+
+**Pengaturan.** Satu halaman dengan tujuh bagian (menu samping di desktop; di HP daftar bagian yang membuka satu layar per bagian). **Notifikasi**: threshold, jam digest, N digest (default 10, rentang 1–50), plafon email harian wajib (default 100, rentang 1–1000, tidak dapat dikosongkan), cadangan operasional (default 10, ≤ plafon), status operasional turunan (bukan toggle), banner pause beserta tombol Lanjutkan. **Email**: SMTP satu-satunya transport MVP (host, port, kredensial), pengirim, penerima, Kirim email uji. **LLM**: daftar profil, Tes koneksi per profil, pilihan profil aktif per slot, evaluasi gate dua tahap (progres, hasil agregat, pemakaian hold-out per `test_set_version` aktif, peringatan biaya bila harga belum lengkap, status fixtures `lengkap: 40+10+10`). **Daftar acuan**: tab bidang, wilayah, jurusan, sertifikasi, dan kata kunci Program Pelatihan (dengan `match_mode`); draf, pratinjau dampak, Terapkan; impor/ekspor YAML (impor menulis draf, berlaku setelah Terapkan). **Penilaian**: aturan lanjutan dengan peringatan bahwa mengubahnya mematikan notifikasi sampai evaluasi lulus. **Operasional**: frekuensi crawl, kuota dan biaya. **Akun**: username dan password. Field rahasia tidak pernah menampilkan nilai, hanya status "terisi"; aksi yang mengganti tujuan koneksi meminta password dan mengosongkan rahasia lama (`FR-SETTINGS-13`).
+
+**Kartu Setup.** Di halaman utama selama belum semua hijau: lima langkah (profil LLM, email, profil, sumber pertama, evaluasi kualitas) dengan status belum/terisi/teruji dan tautan ke bagiannya. Tidak ada wizard wajib; urutan bebas, dan kartu hilang setelah semuanya selesai (`FR-SETTINGS-12`).
+
+### 2.5 Pipeline lowongan
+
+State pipeline terpisah dari status lowongan (aktif/kedaluwarsa/tidak diketahui).
+
+```mermaid
+stateDiagram-v2
+    [*] --> menunggu_detail: link ditemukan
+    menunggu_detail --> detail_ok: fetch berhasil
+    menunggu_detail --> detail_gagal: tiga percobaan gagal
+    detail_gagal --> menunggu_detail: coba lagi
+    detail_ok --> menunggu_ekstraksi
+    menunggu_ekstraksi --> menunggu_analisis: teks cukup, lolos prefilter dan layak dinilai
+    menunggu_ekstraksi --> dikecualikan: bukan lowongan atau prefilter atau gerbang
+    menunggu_ekstraksi --> tidak_dapat_dinilai: teks_pendek atau tanpa_requirement atau requirement_kurang atau coverage_rendah
+    menunggu_ekstraksi --> analisis_gagal: tiga run gagal validasi (tahap_gagal=ekstraksi)
+    dikecualikan --> menunggu_analisis: preferensi berubah dan kini lolos
+    menunggu_analisis --> dianalisis: validasi berhasil
+    menunggu_analisis --> analisis_gagal: tiga run gagal validasi (tahap_gagal=analisis)
+    analisis_gagal --> menunggu_analisis: coba lagi atau versi analisis berubah
+    analisis_gagal --> menunggu_ekstraksi: versi ekstraksi atau daftar acuan ekstraksi berubah
+    dianalisis --> perlu_analisis_ulang: profil atau prompt atau model berubah
+    perlu_analisis_ulang --> menunggu_analisis
+```
+
+| State | Arti | Dipicu/diproses oleh |
+|---|---|---|
+| `menunggu_detail` | Link ditemukan, detail belum diambil | Collector (`FetchDetailJob`) |
+| `detail_ok` | Detail berhasil; `first_seen` dicatat | Collector |
+| `detail_gagal` | Tiga percobaan gagal; lowongan tetap disimpan | Collector; retry manual/pemulihan sumber |
+| `menunggu_ekstraksi` | Menunggu ekstraksi AI (tanpa profil); teks <300 karakter langsung keluar ke `tidak_dapat_dinilai` tanpa LLM | Pipeline worker |
+| `menunggu_analisis` | Menunggu analisis AI (dengan profil lengkap) | Pipeline worker |
+| `dianalisis` | Skor tersimpan | Pipeline worker |
+| `tidak_dapat_dinilai` | Tanpa skor; satu alasan terstruktur dengan prioritas `teks_pendek` → `tanpa_requirement` → `requirement_kurang` → `coverage_rendah` | Inti penilaian sebelum/setelah ekstraksi |
+| `analisis_gagal` | Tiga run gagal validasi; `tahap_gagal` (`ekstraksi`/`analisis`) menyimpan tahap | Pipeline worker |
+| `perlu_analisis_ulang` | Skor lama tampil dengan badge | Perubahan profil/prompt/model |
+| `dikecualikan` | Bukan lowongan, atau prefilter/gerbang | Inti penilaian atau ekstraksi |
+
+**Auto-retry saat versi berubah.** `tahap_gagal=ekstraksi` → `menunggu_ekstraksi` bila prompt/model ekstraksi atau versi/hash daftar acuan yang dipakai ekstraksi (bidang, wilayah, jurusan, sertifikasi; kata kunci Program Pelatihan tidak dihitung) berubah; `tahap_gagal=analisis` → `menunggu_analisis` bila prompt/model analisis atau `rules_hash` berubah, dan → `menunggu_ekstraksi` bila prompt/model ekstraksi atau daftar acuan ekstraksi berubah; bila perubahan mengenai kedua tahap, ekstraksi menang. `validation_failure_count` direset 0 hanya pada auto-retry karena perubahan versi, tidak pada retry manual. Retry manual maksimal 3 per hari per lowongan, tidak mereset hitungan, dan memberi satu percobaan tambahan; bila gagal lagi lowongan kembali ke `analisis_gagal` (`FR-COLLECT-15`, `FR-COLLECT-19`).
+
+### 2.6 Aturan penilaian
+
+Aturan skor, cap peran, kategori, tidak dapat dinilai, gerbang, prefilter, confidence, dan durasi pengalaman didefinisikan di SRS (FR-AI-03–16, FR-AI-28, FR-PROFILE-10) dan tidak diulang. Seluruhnya dihitung oleh inti penilaian (§3.7); ekstraksi mengeluarkan `is_ambiguous`, `scope`, dan `gate_strictness`, sedangkan analisis hanya menilai status dan bukti tiap requirement (FR-AI-01, FR-AI-03). Requirement gerbang dievaluasi untuk eligibility tetapi dikeluarkan dari skor, coverage, dan syarat minimal 2 requirement; `nilai_peran` bukan requirement; soft skill digabung sebagai kategori `lainnya` berbobot 1 (3 bila wajib).
+
+### 2.7 Aturan notifikasi
+
+Syarat eligibility, kanal (individual/digest), jendela kandidat, jendela kirim `min(penutupan jendela kandidat, eligible + 24 jam)`, batas 10 email individual per run, plafon harian wajib, status operasional turunan, serta kunci `dedupe_key` didefinisikan di SRS (FR-NOTIF-02–17, FR-SETTINGS-08/09, FR-AI-24). Diwujudkan oleh `NotificationRules` (§3.7), outbox berbasis tarik (§3.10), dan tabel `job_notification_state` (termasuk `eligible_at`, `missed_at`, `missed_reason`) serta `profile_incomplete_intervals` (§4.3, §4.5).
+
+### 2.8 Kondisi khusus dan mekanisme desainnya
+
+Perilaku setiap kondisi didefinisikan di SRS; tabel ini hanya menunjuk mekanisme desainnya.
+
+| Kondisi | Requirement (SRS) | Mekanisme desain |
+|---|---|---|
+| Profil tidak lengkap | FR-PROFILE-07, FR-COLLECT-17 | `PipelineTick` melewati analisis bila `profiles.is_complete` salah; interval dicatat di `profile_incomplete_intervals`. "Tidak ada preferensi" dihitung terisi per dimensi; dimensi kosong tetap membuat profil belum lengkap |
+| Release gate belum lulus / ganti model | FR-AI-24, FR-LLM-10, FR-LLM-11 | Pasangan profil aktif (`version_hash` + `structured_mode` tiap slot) dan `rules_hash` dibandingkan dengan `validated_versions` saat start dan setiap kali profil aktif, `structured_mode`, atau aturan penilaian (tingkat S) berubah; hasilnya menjadi flag di `system_flags`. Mengubah `structured_mode` tidak mengubah `version_hash` tetapi menandai evaluasi usang dan mematikan notifikasi lowongan sampai evaluasi ulang lulus |
+| Biaya 80% / 100% cap | NFR-COST-06 | Reservasi anggaran di `LlmClient` sebelum panggilan hanya saat mode biaya aktif; status biaya di `system_flags` |
+| Harga model belum lengkap | FR-LLM-09, NFR-COST-06/07 | **Mode token**: bila harga kedua slot tidak lengkap (salah satu slot belum berharga lengkap), slot tanpa harga tidak dihitung biayanya, ambang biaya dan pesan operasional biaya nonaktif, kuota efektif = plafon 100, token tetap dicatat, banner permanen menyebut slot yang belum berharga |
+| Penyedia menolak (401/402/403) | FR-LLM-14 | Flag `llm_halted` (§3.8) |
+| Penyedia gangguan | FR-AI-26 | Retry dan circuit breaker di `LlmClient`; `provider_failure_count` terpisah dari `validation_failure_count`. Gangguan >1 jam hanya menunda + satu pesan operasional per episode; tidak dengan sendirinya memberi badge "Dianalisis terlambat" |
+| Runtime monitor melewati ambang | FR-AI-27 | `MonitorEvaluationJob` menulis pause kualitas ke `system_flags` |
+| Sumber gagal berulang | FR-COLLECT-12, FR-SOURCE-05 | `failure_streak` dan `transient_streak` di `sources`. Tes ulang gagal pada sumber Aktif tetap Aktif, hasil disimpan sebagai peringatan, baseline dan hitungan tidak direset, crawl terjadwal tetap jalan; sumber Aktif hanya menjadi Bermasalah lewat aturan kegagalan collector |
+| Penurunan drastis link | FR-COLLECT-11 | `crawl_runs.drastic_drop` menahan pembaruan kedaluwarsa |
+| Backlog analisis | FR-COLLECT-18 | Pemeriksaan jumlah `menunggu_analisis` oleh `FetchDetailJob` dan `/sources/{id}/run`; flag backlog guard |
+| Dianalisis terlambat | FR-COLLECT-18, FR-NOTIF-08/11 | Definisi tunggal: dianalisis >3×24 jam waktu efektif sejak `first_seen`; `window_closed_at` dan `EffectiveTime` (§4.5). Lowongan terlambat tetap di web dengan badge dan tidak dinotifikasi |
+| Notifikasi terlewat | FR-NOTIF-08 | `SendOutboxJob`/`BuildDigestJob` mencatat `missed_at`/`missed_reason` saat jendela kirim berakhir; badge "Notifikasi terlewat" di detail dan kondisi khusus tab Semua (tanpa filter baru); log terstruktur "terlewat" |
+| Analisis gagal | FR-COLLECT-15, FR-COLLECT-19 | `tahap_gagal` (`ekstraksi`/`analisis`); auto-retry per tahap saat versi berubah; `validation_failure_count` direset 0 hanya pada auto-retry karena perubahan versi; retry manual satu percobaan tambahan tanpa reset |
+| Tes sumber saat crawl | FR-COLLECT-14 | `TestSourceJob` di antrean collector memakai satu dari 2 slot paralel, `render_lock`, jeda per-domain, dan `source_locks` yang sama; ditolak tanpa menunggu bila sumber sedang di-crawl; crawl terjadwal saat tes sumber yang sama berjalan ditunda ke siklus berikutnya dan bukan kegagalan |
+| Render tidak tersedia (sandbox gagal) | NFR-SEC-16, FR-COLLECT-05 | Jalur render dinonaktifkan seluruhnya; hanya fetch statis. Penemuan statis yang memerlukan render menandai sumber `butuh_render` dan menggagalkan tes/crawl dengan alasan butuh render; teks statis <300 karakter: sumber bertanda `butuh_render` → sumber gagal, sumber lain → lowongan langsung `tidak_dapat_dinilai` alasan `teks_pendek` tanpa panggilan LLM |
+| Belum dikonfigurasi | FR-SETTINGS-06, 12 | `ConfigurationStatus` menurunkan status per kelompok (LLM: kedua slot punya profil aktif, kunci terisi, dan `last_test_ok` profil lulus; email; profil); `PipelineTick` melewati tahap yang kelompoknya belum siap; banner dan kartu Setup |
+| Aturan penilaian (S) berubah | FR-SETTINGS-14, FR-AI-25 | `RescoreJob` menghitung ulang tanpa LLM; `rules_hash` baru yang belum tervalidasi mematikan gate; kembali ke hash yang pernah tervalidasi menyalakannya lagi |
+| Daftar acuan diterapkan | FR-SETTINGS-10, FR-AI-17, FR-AI-15 | Terapkan menulis `reference_list_versions` append-only dan memindahkan `applied_version`; `ApplyReferenceListJob` menjadwalkan ekstraksi ulang prioritas rendah untuk daftar yang dipakai ekstraksi (bidang, wilayah, jurusan, sertifikasi) + evaluasi ulang prefilter/gerbang; perubahan kata kunci Program Pelatihan hanya memicu penentuan ulang jenis + evaluasi ulang prefilter; versi daftar dicatat sebagai informasi, tidak menyentuh gate |
+| Evaluasi berjalan | FR-LLM-17, FR-AI-29 | Lock eksklusif `evaluation_lock` di database (heartbeat 30 detik, TTL 5 menit, `LockSweeperJob`) mengunci profil kandidat dan bagian Penilaian serta menolak evaluasi kedua dari web/CLI; pengaturan dibekukan sebagai snapshot (§3.14) |
+
+### 2.9 Pesan operasional
+
+Daftar pesan operasional didefinisikan di SRS (FR-NOTIF-15). Status operasional adalah status turunan: aktif otomatis bila kanal email terkonfigurasi dan tidak dijeda, ditampilkan di UI, bukan toggle manual (FR-SETTINGS-09). Pesan masuk outbox dengan `kind` `operational` dan `dedupe_key` `operational:{episode_key}`; episode baru dimulai setelah pulih lalu gagal lagi (tabel episode §3.10). Bila status operasional belum aktif, atau kanal email dijeda (kredensial atau akses ditolak, FR-NOTIF-14), pesan hanya masuk banner web dan log.
+
+### 2.10 Kriteria selesai alur utama
+
+Dirinci di SRS Lampiran B (`AC-01`–`AC-07`) dan dipetakan ke pengujian di §8.8.
+
+---
+
+## 3. Architecture design
+
+### 3.1 Gaya dan prinsip
+
+| Prinsip | Penerapan |
+|---|---|
+| **Modular monolith** | Satu aplikasi Laravel, satu image, banyak peran (web, worker, collector, CLI) lewat perintah berbeda. Tidak ada layanan mikro. |
+| **Database sebagai pusat integrasi** | Web, worker, dan collector tidak saling memanggil. Mereka bertukar pekerjaan lewat tabel (antrean, state pipeline, outbox, lock). |
+| **Inti deterministik dipisah dari I/O** | Skor, gerbang, prefilter, confidence, dan eligibility ada di `App\Core` tanpa database, jaringan, atau facade. Web, worker, dan CLI evaluasi memakai kode yang sama persis. |
+| **LLM adalah komponen tidak tepercaya** | Keluaran divalidasi skema dan kutipan; LLM tidak memberi skor; isi lowongan tidak boleh mengubah aturan. |
+| **Idempotensi** | Setiap pekerjaan memeriksa state sebelum bertindak, sehingga dijalankan ulang aman setelah crash atau restart. |
+| **Gagal ke arah aman** | Ragu di prefilter = lolos; gerbang tak terverifikasi = lolos dengan confidence turun; notifikasi mati bila validasi tidak ada. |
+| **Pengaturan, bukan hardcode** | Default di kode, override di database lewat web; rahasia terenkripsi di database; hanya kredensial infrastruktur di environment; bidang/wilayah/jurusan/sertifikasi di daftar acuan (database). |
+
+### 3.2 Gambaran sistem
+
+```mermaid
+flowchart LR
+    U["Pemilik (browser / HP)"] -->|"HTTPS 443"| C["Caddy: HTTPS + file statis"]
+    C -->|"FastCGI"| W["web: PHP-FPM, Laravel, Inertia"]
+    W --> DB[("MySQL 8.4")]
+    WK["worker: antrean default + evaluation + scheduler"] --> DB
+    CL["collector: antrean collector, 2 proses"] --> DB
+    CL -->|"HTTP/HTTPS + Chrome headless"| S["Situs career"]
+    WK -->|"HTTPS"| L["Penyedia LLM"]
+    WK -->|"SMTP"| M["Penyedia email SMTP"]
+    CLI["CLI sekali jalan: llm:check, notify:check, eval:run, user:reset, backup:run"] --> DB
+    CLI --> L
+    CLI -->|"S3 API"| B[("Penyimpanan S3-compatible")]
+    M -. "email berisi link" .-> U
+```
+
+Lima container berjalan terus: **Caddy**, **web**, **worker**, **collector**, **MySQL**. CLI dan backup dijalankan sekali jalan dari image aplikasi yang sama.
+
+### 3.3 Komponen dan modul
+
+Pemetaan komponen konseptual ke modul aplikasi:
+
+| Komponen konseptual | Modul / lokasi | Tanggung jawab |
+|---|---|---|
+| Web UI | `App\Http` (controller Inertia) + `resources/js` (React, TypeScript, MUI) | Halaman, form, validasi input, resource/DTO ke halaman |
+| Auth | Autentikasi bawaan Laravel + kode setup (`user:reset`) | Satu akun di database dibuat lewat kode setup, sesi database, CSRF, rate limit login |
+| Source Registry | `App\Collection\Sources` | Model dan aturan sumber, status, pengecualian URL |
+| Job Collector | `App\Collection` | Penemuan URL, filter URL, ambil detail, kunci dan batas crawl, `TestSourceJob` (kunci & slot yang sama dengan crawl) |
+| Source Monitor | `App\Collection\Monitor` | Penghitung kegagalan, baseline link, soft-404 (`SoftNotFoundRecheckJob`), kedaluwarsa, pengecekan ringan 14 hari (`LightRecheckJob`) |
+| Job Normalizer | `App\Collection\Normalize` | Pembersihan teks, kanonikalisasi URL, hash konten, deteksi pemicu render |
+| Deduplication | `App\Collection\UrlCanonicalizer` (dedupe lanjutan ditunda) | Deduplikasi URL terkanonikalisasi |
+| AI Extraction Service | `App\Extraction` | Prompt ekstraksi, panggilan slot `extraction`, simpan hasil termasuk `is_ambiguous`, `scope`, `gate_strictness`, `fields`, `level`, `published_at`, `salary_text` |
+| Matching Engine | `App\Core` | Skor, gerbang, prefilter (`ReferenceConfig`), confidence, kategori, waktu efektif, eligibility (murni) |
+| AI Analysis Service | `App\Analysis` | Prompt analisis, panggilan slot `analysis`, validasi kutipan, simpan hasil (hanya status + bukti per requirement) |
+| LLM adapter | `App\Llm` | Antarmuka tunggal, dua adapter, normalisasi error, biaya/mode token, pencatatan |
+| Evaluation Harness | `App\Evaluation` | Eval web dan `eval:run` (gate dua tahap otomatis dalam satu grup), lock evaluasi di database, validasi fixtures, metrik agregat, catatan hasil, hitungan pemakaian hold-out per `candidate_key` per `test_set_version` |
+| Version Registry | `App\Evaluation\VersionRegistry` | Catatan versi tervalidasi dan perbandingan dengan pasangan profil aktif (`version_hash` + `structured_mode` per slot) dan `rules_hash` |
+| Runtime Monitor | `App\Monitoring` | Metrik jendela 50 lowongan, ambang, pause, flag sistem |
+| Notification Service + Outbox | `App\Notification` | Eligibility kirim, outbox berbasis tarik (`SendOutboxJob`, `BuildDigestJob`), `dedupe_key`, pencatatan notifikasi terlewat, pengirim email (mailer) |
+| Scheduler | `routes/console.php` (penjadwal Laravel) | Jadwal kerja berkala dalam WIB |
+| Pengaturan | `App\Settings` | Definisi dan default di kode, override di database, versi append-only, rahasia terenkripsi, validasi, snapshot per pekerjaan (§3.13) |
+| Daftar acuan | `App\Reference` | Draf, pratinjau dampak, Terapkan (`reference_list_versions`), `ReferenceConfig`, arsip, impor/ekspor YAML, kata kunci Program Pelatihan dengan `match_mode` (§4.6) |
+
+### 3.4 Proses runtime
+
+| Container | Perintah | Proses | Antrean | Peran | Batas memori awal | Restart |
+|---|---|---|---|---|---|---|
+| `caddy` | Caddy | 1 | — | HTTPS, file statis hasil build, meneruskan ke web | ±64 MB | `unless-stopped` |
+| `web` | PHP-FPM | pool FPM | — | Melayani halaman Inertia dan form | ±384 MB | `unless-stopped` |
+| `worker` | Supervisor | `queue:work --queue=default`, `queue:work --queue=evaluation`, dan `schedule:work` | `default`, `evaluation` | Ekstraksi, analisis, notifikasi, pemeriksaan harian, monitor, evaluasi, tes koneksi | ±512 MB | `unless-stopped` |
+| `collector` | Supervisor | 2× `collector:work` (antrean `collector`) | `collector` | Crawl, tes sumber, ambil detail, render | ±1,2 GB | `unless-stopped` |
+| `db` | MySQL | 1 | — | Penyimpanan, antrean, lock | ±768 MB | `unless-stopped` |
+
+- Proses antrean dibatasi umurnya (restart berkala menurut waktu dan jumlah pekerjaan) agar memori PHP tidak membengkak.
+- Penjadwal hanya berjalan di `worker` (satu instance). Setiap pekerjaan terjadwal bersifat idempoten.
+- Antrean `evaluation` memakai satu proses, sehingga satu run evaluasi berjalan pada satu waktu dan tidak menghambat antrean `default` (§3.14). Evaluasi dari CLI memakai lock eksklusif `evaluation_lock` yang sama sehingga tidak pernah berjalan bersamaan dengan evaluasi web.
+- Semua container menunggu MySQL sehat sebelum start; `web`, `worker`, `collector`, dan `db` punya healthcheck.
+
+### 3.5 Antrean dan penjadwal
+
+**Antrean.** Antrean bawaan Laravel di database dengan tiga antrean bernama:
+
+| Antrean | Dikerjakan oleh | Pekerjaan |
+|---|---|---|
+| `collector` | container `collector` | `CrawlSourceJob`, `FetchDetailJob`, `TestSourceJob`, `SoftNotFoundRecheckJob`, `LightRecheckJob` |
+| `default` | container `worker` | `PipelineTick`, `ReanalysisWaveJob`, `SendOutboxJob`, `BuildDigestJob`, `DeadlineExpiryJob`, `MonitorEvaluationJob`, `PurgeRetentionJob`, `LockSweeperJob`, `DueWorkDispatcher`, `RescoreJob`, `ApplyReferenceListJob`, `TestLlmConnectionJob`, `SendTestEmailJob` |
+| `evaluation` | container `worker` | `EvaluationRunJob`, `EvaluateCaseJob` (per kasus) |
+
+**Pipeline berbasis tarik (pull).** Ekstraksi dan analisis tidak dimasukkan ke antrean per lowongan. `PipelineTick` (tiap menit dan setelah crawl selesai) memilih lowongan berikutnya dari database mengikuti prioritas dan kuota, mengklaimnya dengan penguncian baris (`FOR UPDATE SKIP LOCKED`), lalu memprosesnya. Pendekatan ini dipilih karena aturan prioritas di `FR-COLLECT-16` tidak bisa dinyatakan sebagai urutan antrean biasa:
+
+1. Lowongan baru yang boleh dinotifikasi.
+2. Re-analysis lowongan dalam jendela (sisa jendela terpendek dulu; yang sudah dinotifikasi paling akhir).
+3. Backlog yang belum dianalisis.
+4. Re-analysis di luar jendela.
+
+Di dalam satu prioritas berlaku FIFO `first_seen`. Sebelum ekstraksi lowongan baru, tick memeriksa panjang teks bersih: bila <300 karakter, lowongan langsung `tidak_dapat_dinilai` dengan alasan `teks_pendek` tanpa panggilan LLM dan pipeline berhenti; alasan `tidak_dapat_dinilai` mengikuti prioritas tunggal `teks_pendek` → `tanpa_requirement` → `requirement_kurang` → `coverage_rendah` (`FR-AI-06`). Sebelum tiap panggilan LLM, tick memeriksa: kuota harian (hitung per lowongan unik per hari, reset 00:00 WIB; dalam mode token kuota efektif = plafon 100 dan ambang biaya nonaktif, `FR-LLM-09`), batas permintaan per menit slot, status penyedia (circuit breaker, `llm_halted`), dan jeda biaya (hanya saat mode biaya aktif). Tick membaca `SettingsSnapshot` terbaru (kuota, biaya, profil aktif) di awal dan melewati tahap yang kelompok pengaturannya belum siap (§2.8, §3.13). Saat prompt/model ekstraksi/analisis, `rules_hash`, atau daftar acuan berubah, tick mengembalikan lowongan `analisis_gagal` ke `menunggu_ekstraksi`/`menunggu_analisis` sesuai `tahap_gagal` dan mereset `validation_failure_count` hanya untuk auto-retry karena perubahan versi (§2.5).
+
+**Jadwal** (dalam WIB; nilainya dari pengaturan Operasional/Notifikasi atau tetap di kode, `FR-SETTINGS-14`):
+
+| Pekerjaan | Frekuensi | Catatan |
+|---|---|---|
+| Crawl semua sumber Aktif | default 6 jam (pengaturan Operasional), dengan stagger per sumber | Maks 2 sumber paralel; dilewati bila sumber di-crawl manual <3 jam terakhir; crawl yang tiba saat tes sumber yang sama berjalan ditunda ke siklus berikutnya (bukan kegagalan, `FR-COLLECT-14`) |
+| `PipelineTick` | tiap menit | Juga dipicu setelah crawl; menjalankan auto-retry `analisis_gagal` saat versi berubah |
+| `DueWorkDispatcher` | tiap menit | Memeriksa pengaturan Operasional dan Notifikasi (frekuensi crawl, jam digest) dan memicu pekerjaan yang jatuh tempo, sehingga perubahan pengaturan berlaku tanpa restart |
+| `SendOutboxJob` | tiap menit | Satu **run** notifikasi: menarik kandidat eligible skor tertinggi, maksimal 10 email individual per run (pengaturan tingkat M, default 10), membuat baris outbox individual (`dedupe_key`) lalu mengirim. Juga menandai baris `sending` >5 menit sebagai `unknown` dan mencatat kandidat yang melewati jendela kirim sebagai terlewat (`missed_at`/`missed_reason`) |
+| `BuildDigestJob` | harian pada jam digest (pengaturan Notifikasi, default 08:00) | Menyusun satu digest dari sisa kandidat (Cocok + kelebihan Sangat Cocok), top N (default 10, rentang 1–50 pada pengaturan M); hanya pada jadwal digest dan bila masih dalam jendela kirim |
+| `DeadlineExpiryJob` | harian | Menandai lowongan melewati akhir hari WIB sebagai kedaluwarsa, tanpa crawl |
+| `MonitorEvaluationJob` | tiap 15 menit | Mengevaluasi runtime monitor global |
+| `SoftNotFoundRecheckJob` | tertarget per lowongan (≤6 jam bila masih dalam jendela, atau 3 hari bila di luar) | Fetch langsung URL lowongan untuk semua jenis sumber termasuk sitemap/RSS; soft-404 kedua → kedaluwarsa, kondisi normal → aktif (`FR-SOURCE-19`, `FR-COLLECT-10`) |
+| `LightRecheckJob` | tiap 14 hari per lowongan | Hanya lowongan aktif tanpa deadline dari sumber normal (bukan sitemap/RSS); maks 20 per sumber per run; fetch statis tanpa AI (`FR-COLLECT-10`) |
+| `LockSweeperJob` | tiap menit | Membersihkan lock crawl/render dan `evaluation_lock` yang kedaluwarsa |
+| `PurgeRetentionJob` | harian | Menghapus lowongan 6 bulan setelah kedaluwarsa beserta data turunannya; log >30 hari |
+| Backup | harian (cron di host, di luar aplikasi) | Lihat §7.7 |
+
+### 3.6 Alur pemrosesan
+
+```mermaid
+sequenceDiagram
+    participant S as Scheduler
+    participant K as Collector
+    participant D as MySQL
+    participant P as Pipeline worker
+    participant L as Penyedia LLM
+    participant C as App Core
+    participant O as Outbox dan email
+    S->>K: CrawlSourceJob per sumber
+    K->>D: simpan lowongan menunggu_detail
+    K->>D: detail ok dan first_seen
+    S->>P: PipelineTick tiap menit
+    P->>D: klaim lowongan berdasar prioritas dan kuota
+    P->>P: teks <300 karakter → tidak_dapat_dinilai (teks_pendek), tanpa LLM
+    P->>L: ekstraksi tanpa profil
+    L-->>P: requirement (+ is_ambiguous, scope, gate_strictness), fields, level, tanggal
+    P->>C: validasi, prefilter dengan ReferenceConfig, coverage
+    C-->>P: lanjut atau dikecualikan atau tidak dapat dinilai
+    P->>L: analisis requirement dan profil minim
+    L-->>P: status dan bukti per requirement
+    P->>C: validasi kutipan, skor, confidence, gerbang
+    C-->>P: hasil akhir
+    P->>D: simpan analisis append-only + state kandidat (job_notification_state)
+    O->>D: SendOutboxJob tarik kandidat teratas, tulis baris outbox (dedupe_key)
+    O->>O: kirim email dan tandai sent
+```
+
+### 3.7 Inti penilaian (`App\Core`)
+
+Namespace PHP murni tanpa Eloquent, HTTP, facade, atau waktu sistem (waktu dan konfigurasi dimasukkan sebagai parameter). Semua kelas berupa fungsi/objek nilai tidak berubah (immutable).
+
+| Unit | Masukan → keluaran | Requirement |
+|---|---|---|
+| `Scoring` | requirement non-gerbang + status + nilai peran + bobot → skor mentah, skor akhir (cap), kategori | FR-AI-03–05, 09 |
+| `Coverage` | requirement non-gerbang ekstraksi → coverage, alasan tunggal `tidak_dapat_dinilai` (prioritas `teks_pendek` → `tanpa_requirement` → `requirement_kurang` → `coverage_rendah`) | FR-AI-06 |
+| `Gates` | persyaratan gerbang (`gate_strictness` tegas/lunak) + fakta profil + `age_reference_date`/`duration_reference_date` → memenuhi / tidak memenuhi / tidak dapat diverifikasi | FR-AI-11–14, 28 |
+| `Prefilter` | fakta lowongan + preferensi + `ReferenceConfig` (bidang target, `related_codes`, versi daftar) + total pengalaman → lolos / dikecualikan (+ alasan) | FR-AI-15 |
+| `Confidence` | coverage, ambigu inti, kelengkapan field, penurun → Tinggi/Sedang/Rendah | FR-AI-16 |
+| `ExperienceMath` | entri pengalaman → total dan durasi spesifik (overlap digabung) | FR-PROFILE-10, FR-AI-07 |
+| `CitationValidator` | kutipan + teks sumber → valid/tidak | FR-AI-08 |
+| `EffectiveTime` | `first_seen`, sekarang, daftar interval jeda → waktu efektif | FR-NOTIF-11 |
+| `NotificationRules` | fakta lowongan + analisis + konteks sistem → eligible/alasan; jendela kirim `min(penutupan jendela kandidat, eligible + 24 jam)`; ambang `max(threshold, 80)` bila `job_type` atau `level` tidak diketahui (diterapkan sekali) | FR-NOTIF-02, 07, 08, 12 |
+| `ReasoningTemplates` | angka/durasi → kalimat berbasis template; alasan email = kalimat pertama `reasoning` dipotong backend maks 200 karakter | FR-AI-20, 28 |
+
+Setiap aturan yang bisa dikalibrasi diterima dari objek `CoreConfig` (bobot, ambang, kategori, cap, N digest), bukan dari global. `CoreConfig` dibangun dari `SettingsSnapshot` (nilai tingkat M dan S) dan konstanta tingkat T (§3.13); `ReferenceConfig` (daftar acuan aktif: `target_fields`, `related_codes`, versi daftar) diberikan terpisah ke `Prefilter`/`Gates` sehingga relasi bidang tidak di-hardcode dan analisis lama dapat direproduksi (`FR-AI-15`). Requirement gerbang tidak masuk `Scoring` maupun `Coverage`; `nilai_peran` bukan requirement; soft skill digabung sebagai kategori `lainnya` berbobot 1 (3 bila wajib).
+
+### 3.8 Adapter LLM (`App\Llm`)
+
+```
+LlmClient::complete(LlmRequest): LlmResponse
+
+LlmRequest  = { slot, systemPrompt, cacheablePrefix, userContent, jsonSchema, params }
+LlmResponse = { json | text, usage{input, output, cached}, finishReason }
+```
+
+- **Dua adapter**: `OpenAiCompatibleAdapter` dan `AnthropicAdapter`, dipilih lewat `api_style` profil (`FR-LLM-01`). Sisa sistem tidak tahu jenis endpoint.
+- **Profil dan dua slot**: profil LLM (`llm_profiles`) memuat jenis endpoint, label penyedia, base URL, model ID, parameter, `structured_mode`, `prompt_cache`, dan harga opsional; kuncinya ada di `secrets`. Slot `extraction` dan `analysis` masing-masing memilih satu profil aktif (`llm_slot_assignments`), dan profil bebas dipakai di slot mana pun (`FR-LLM-02`). `LlmProfileResolver` memuat profil slot dan mendekripsi kuncinya lewat `SecretReader` hanya di proses `worker` dan perintah CLI (bukan web, §3.13); `LlmClient` hanya melihat objek profil yang sudah di-resolve. `version_hash` tidak memuat `structured_mode`; `structured_mode` disimpan per slot pada `evaluation_runs` dan `validated_versions`, dibandingkan `GateEvaluator`, dan masuk `candidate_key`. Mengubah `structured_mode` menandai evaluasi usang dan mematikan notifikasi lowongan sampai evaluasi ulang lulus (`FR-LLM-10`).
+- **Alamat tujuan**: base URL wajib `https`; alamat privat, loopback, dan link-local diperiksa pada setiap koneksi (dengan IP pinning) dan ditolak kecuali `ALLOW_LOCAL_ENDPOINTS` aktif (`FR-LLM-04`, `NFR-SEC-18`).
+- **Normalisasi error** menjadi: `ProviderTransient` (timeout/5xx/429), `ProviderAuth` (401/402/403), `InvalidRequest` (400), dan `InvalidOutput` (gagal skema/kutipan; diputuskan oleh pemanggil).
+- **Kebijakan kegagalan**: `ProviderTransient` → retry 3× dengan backoff 1s/5s/15s dan menghormati `retry_after`; bila tetap gagal, pekerjaan kembali ke antrean +15 menit. Circuit breaker (5 gagal berturut-turut atau ≥50% dari 20 panggilan) menjeda AI 15 menit. 429 akibat batas internal sendiri tidak dihitung. `ProviderAuth` → set `llm_halted` tanpa retry (`FR-LLM-14`). Keduanya bukan attempt validasi (`FR-AI-26`).
+- **Biaya**: penghitungan biaya dan batas biaya aktif hanya bila kedua slot punya harga lengkap. Bila salah satu slot belum lengkap (**mode token**): slot tanpa harga tidak dihitung biayanya, ambang biaya dan pesan operasional biaya nonaktif, kuota efektif harian = plafon 100, token tetap dicatat, dan banner permanen menyebut slot yang belum berharga. Reservasi anggaran dilakukan sebelum panggilan hanya saat mode biaya aktif (`FR-LLM-09`, `NFR-COST-06`).
+- **Pencatatan**: hanya metadata (`FR-LLM-15`).
+- **Cache prompt**: profil diletakkan sebagai awalan; adapter menandainya bila jenis endpoint mendukung (`FR-LLM-07`).
+- **Keluaran terstruktur**: `structured_mode` `auto` memakai mekanisme bawaan jenis endpoint bila ada, selain itu meminta JSON lewat instruksi; backend selalu memvalidasi skema sendiri (`FR-LLM-06`).
+- **Tes koneksi**: `TestLlmConnectionJob` (tombol di web; satu panggilan kecil per profil yang diuji) dan `llm:check` (tanpa argumen menguji setiap profil yang dipakai slot aktif sekali; profil yang sama di kedua slot cukup satu panggilan; `--slot`/`--profile` mempersempit target) menguji keluaran terstruktur dan laporan token; hasil dan waktu tes disimpan per profil di `llm_profiles` (`last_test_ok`, `last_test_at`) dan menjadi bagian dari `ConfigurationStatus`. `last_test_ok` kembali "belum diuji" bila model, endpoint, atau kunci profil berubah (`FR-LLM-13`).
+
+### 3.9 Collector dan render
+
+Urutan penemuan URL (`FR-COLLECT-01`): feed sitemap/RSS → heuristik link pada HTML statis (dengan CSS selector bila diisi) → render.
+
+| Antarmuka internal | Implementasi | Catatan |
+|---|---|---|
+| `PageFetcher` | Klien HTTP dengan pemeriksaan alamat (anti-SSRF) di tiap lompatan | Batas ukuran respons, timeout 20 detik, satu retry jaringan |
+| `PageRenderer` | Chrome headless dikendalikan dari PHP (misalnya Symfony Panther) | **Hanya dipakai bila sandbox penuh tersedia; tanpa sandbox penuh jalur render dinonaktifkan seluruhnya** (tidak pernah render tanpa sandbox). Satu render global; gambar/font/media diblokir; browser di-restart per sumber; tanpa unduhan; sandbox aktif; batas 180 detik per halaman |
+| `RobotsPolicy` | Cache 24 jam; 404 = boleh; 5xx/timeout = tidak boleh | Berlaku juga untuk render |
+
+**Kesopanan.** Maksimal 2 sumber paralel; jeda minimal 1,5 detik per domain (dicatat sebagai cap waktu per domain di database); agen pengguna jujur.
+
+**Lock dan paralelisme.** Collector menjalankan dua proses. Lock per sumber adalah baris `source_locks` yang kedaluwarsa 10 menit dan **diperbarui di setiap langkah** (fetch paling lama 20 detik, render paling lama 180 detik), bukan oleh timer terpisah. Render global dijaga baris `render_lock` yang sama sifatnya. Lock yang tertinggal dibersihkan saat start dan oleh `LockSweeperJob`.
+
+**Langkah satu crawl.** Ambil robots → ambil listing (maks 20 halaman) → filter murah (host, pagination, non-HTML, tracking) → hitung perbandingan dengan baseline → simpan link baru (`menunggu_detail`) → ambil detail (maks 100 baru, 3 percobaan) → perbarui status kedaluwarsa (absence hanya bila crawl lengkap dan tanpa penurunan drastis) → catat `crawl_runs` (termasuk penanda "terpotong").
+
+**Kapan render dipakai.** Setelah fetch statis, halaman dirender bila teks <300 karakter, judul tidak ditemukan, atau teks tidak memuat salah satu kata kunci pemicu render. Daftar pemicu render adalah daftar tetap di kode (tingkat T, dapat diperluas lewat kode; dicocokkan tanpa membedakan huruf besar-kecil): `deskripsi`, `kualifikasi`, `persyaratan`, `tanggung jawab`, `requirements`, `qualifications`, `responsibilities`, `job description`. **Tanpa sandbox penuh, render tidak pernah dijalankan** (`NFR-SEC-16`): bila sandbox penuh tidak tersedia di produksi, jalur render dinonaktifkan seluruhnya dan hanya fetch statis yang dipakai. Pada mode itu, penemuan statis yang memerlukan render menandai sumber `butuh_render` (tanda "butuh render") dan menggagalkan tes/crawl dengan alasan butuh render; bila teks statis sebuah lowongan <300 karakter: (a) bila sumber bertanda `butuh_render`, sumber digagalkan dengan alasan butuh render, (b) selain itu lowongan langsung `tidak_dapat_dinilai` dengan alasan `teks_pendek` tanpa panggilan LLM (`FR-COLLECT-05`, `FR-AI-06`).
+
+**Status saat detail baru berhasil di-fetch.** Status lowongan ditetapkan berurutan: (1) deadline diketahui dan tanggal deadline < hari ini WIB → `kedaluwarsa`; (2) selain itu soft-404 pertama → `tidak diketahui`; (3) selain itu → `aktif`. Deadline hari ini tetap `aktif` sampai 23:59 WIB; lowongan tetap disimpan (`FR-JOB-10`, `FR-JOB-11`, `FR-JOB-07`). Soft-404 yang dicurigai dijadwalkan ulang tertarget lewat `SoftNotFoundRecheckJob` (fetch langsung URL lowongan) untuk **semua jenis sumber termasuk sitemap/RSS**: di crawl berikutnya (≤6 jam) bila masih dalam jendela, atau 3 hari bila di luar jendela; soft-404 kedua berturut-turut → kedaluwarsa, kondisi normal → aktif. Pengecekan ringan 14 hari (`LightRecheckJob`) hanya untuk lowongan aktif dari sumber normal (bukan sitemap/RSS) yang tidak punya deadline, maks 20 per sumber per run, fetch statis tanpa AI (`FR-SOURCE-19`, `FR-COLLECT-10`).
+
+**Tes sumber dan konkurensi.** `TestSourceJob` berjalan di antrean collector, memakai satu dari 2 slot paralel sumber, mematuhi `render_lock` global dan jeda per-domain, serta mengambil `source_locks` yang sama untuk sumber yang diuji. Bila sumber yang sama sedang di-crawl, tes ditolak dengan pesan "sumber sedang di-crawl; coba lagi setelah selesai" tanpa menunggu antrean; bila crawl terjadwal tiba saat tes sumber yang sama berjalan, crawl ditunda ke siklus berikutnya dan tidak dihitung sebagai kegagalan. Kriteria hasil: 0 kandidat → gagal dengan alasan "tidak ada lowongan terbaca"; 1–2 kandidat → semua sampel harus lulus; ≥3 kandidat → minimal 2 dari 3 sampel lulus. Tes ulang yang gagal pada sumber **Aktif** tidak menurunkan status: tetap Aktif, hasil disimpan dan ditampilkan sebagai peringatan, baseline dan hitungan tidak direset, crawl terjadwal tetap berjalan; sumber Aktif hanya menjadi Bermasalah lewat aturan kegagalan collector (`FR-COLLECT-12`). Sumber baru yang gagal tes pertama → Bermasalah (`FR-COLLECT-14`, `FR-SOURCE-05`, `FR-SOURCE-08`).
+
+Render dibungkus antarmuka `PageRenderer` agar dapat diganti (misalnya layanan Playwright terpisah) tanpa mengubah sisa kode.
+
+### 3.10 Notifikasi dan outbox
+
+Kanal adalah email lewat mailer Laravel; SMTP adalah **satu-satunya transport MVP** dan diuji sebagai transport acuan. Penyedia SMTP diganti lewat bagian Email di Pengaturan tanpa mengubah kode (`FR-NOTIF-01`, `FR-NOTIF-18`).
+
+1. **Outbox berbasis tarik.** Transaksi analisis hanya menyimpan analisis, menandai `is_current`, dan memperbarui state kandidat di `job_notification_state` (`candidate_window_started_at`, `eligible_at`, `last_category`); transaksi itu **tidak** menulis baris outbox. `SendOutboxJob` dan `BuildDigestJob` menarik kandidat dari database.
+2. **Run dan batas per run.** **Run** = satu eksekusi `SendOutboxJob` (tiap menit): ia memilih kandidat eligible dengan skor tertinggi, membuat baris outbox individual (`dedupe_key` `job:{id}:individual:first` atau `job:{id}:individual:upgrade`), lalu mengirim; maksimal 10 email individual per run (pengaturan tingkat M, default 10). Kelebihan kandidat Sangat Cocok masuk digest berikutnya dan tetap kandidat sampai jendela kirim habis; batas per run dan plafon harian berlaku bersamaan (`FR-NOTIF-09`).
+3. **Transaksional dan pemetaan error SMTP.** `SendOutboxJob` mengklaim baris `pending` (`pending` → `sending`), mengirim lewat mailer, lalu menandai `sent` hanya setelah penyedia menerima pesan (jawaban sukses pengiriman). `sent` berarti diterima penyedia, bukan sampai di kotak masuk; tidak ada webhook atau laporan bounce masuk. Timeout, koneksi gagal, atau balasan sementara 4xx (421, 450, 451, 452) → retry maksimal 5× dengan backoff, lalu ditunda ke siklus berikutnya selama masih kandidat. Autentikasi gagal atau akses ditolak (530, 534, 535, 538) → jeda kanal + alert di banner web dan log tanpa retry. Penolakan permanen 5xx lain (550, 551, 552, 553, 554, dan kode 5xx di luar daftar autentikasi) → tandai gagal + alert tanpa jeda kanal (`FR-NOTIF-14`).
+4. **At-most-once.** Baris `sending` >5 menit ditandai `unknown`, tidak di-retry otomatis, dan alert dikirim.
+5. **Digest.** `BuildDigestJob` pada jam digest menyusun satu email digest dari sisa kandidat: kategori Cocok dan kelebihan pesan individual Sangat Cocok, top N dengan default 10 (dapat diubah di web rentang 1–50), "dan X lainnya", baris agregat "tidak dapat dinilai"; satu baris outbox per digest (`FR-NOTIF-06`). Digest hanya dibuat pada jadwal digest dan bila masih dalam jendela kirim.
+6. **Kunci dedupe.** Anti-duplikat memakai kolom unik non-null `dedupe_key` di `notification_outbox`: `job:{id}:individual:first`, `job:{id}:individual:upgrade` (tanpa kategori), `digest:{tanggal_WIB}`, `operational:{episode_key}`. `window_id` hanya informasional. Karena `dedupe_key` selalu terisi, UNIQUE MySQL benar-benar mencegah duplikat (MySQL tidak mencegah duplikat pada kolom NULL) (`FR-NOTIF-14`).
+7. **Jendela kirim dan notifikasi terlewat.** Kandidat eligible boleh dikirim dalam `min(penutupan jendela kandidat, waktu eligible + 24 jam)`. Individual dikirim secepatnya saat eligible selama batas per run dan plafon harian mengizinkan; digest hanya pada jadwal digest dan bila masih dalam jendela kirim. Kandidat yang tidak terkirim sampai jendela kirim berakhir dicatat `missed_at`/`missed_reason` di `job_notification_state`, dicatat di log terstruktur sebagai "terlewat", dan tampil dengan badge **"Notifikasi terlewat"** di detail serta kondisi khusus di tab Semua tanpa filter baru; label ini berbeda dari **"Dianalisis terlambat"** (`FR-NOTIF-08`). Lowongan yang dianalisis >3×24 jam waktu efektif sejak `first_seen` (definisi tunggal "Dianalisis terlambat") tidak dinotifikasi.
+8. **Cek saat kirim.** Eligibility, threshold, kedaluwarsa, dan versi profil dicek ulang tepat sebelum kirim (`FR-NOTIF-08`, `FR-NOTIF-12`). Bila `job_type` atau `level` `tidak_diketahui`, ambang notifikasi = `max(threshold pengguna, batas Sangat Cocok = 80)` diterapkan sekali meskipun keduanya tidak diketahui; skor tidak diubah. Badge "Level tidak diketahui" dan "Jenis tidak diketahui" mengikuti kondisi masing-masing (`FR-NOTIF-02`, `FR-NOTIF-05`).
+9. **Plafon harian wajib.** `notify.daily_cap` wajib diisi, default 100, rentang 1–1000, tidak dapat dikosongkan; `notify.operational_reserve` default 10, tidak boleh melebihi plafon. `SendOutboxJob` menghitung email berstatus `sent` pada hari WIB berjalan dan menahan kiriman individual setelah `daily_cap − operational_reserve`; sisanya tetap kandidat dan masuk digest berikutnya. Digest dan pesan operasional memakai cadangan. Tidak ada deteksi kuota dari penyedia (`FR-NOTIF-17`).
+10. **Isi dan tautan.** Subject dari template tetap, dengan karakter kontrol dan baris baru dari teks lowongan dibuang; isi plain text tanpa bagian HTML; sistem tidak meminta pelacakan open/click. Email individual memuat satu tautan: URL lowongan asli (`jobs_posting.url`, yang sudah lolos filter host collector), tanpa tautan ke aplikasi. Digest dan pesan operasional memuat tautan ke aplikasi (`APP_URL`) tanpa token (`FR-NOTIF-03`, `05`, `13`, `FR-AUTH-04`).
+11. **Uji kanal.** Tombol Kirim email uji dan `notify:check` memakai mailer yang sama lewat `SendTestEmailJob` dan tidak menyentuh outbox.
+12. **Status operasional dan episode.** `notifications.operational` adalah status turunan (aktif otomatis bila kanal email terkonfigurasi dan tidak dijeda; ditampilkan di UI, bukan toggle manual). Setiap pesan operasional memakai `dedupe_key` `operational:{episode_key}` dengan kunci episode berikut:
+
+| Jenis pesan | `episode_key` |
+|---|---|
+| Sumber bermasalah | `source_failure:{source_id}:{failure_episode_started_at}` |
+| Profil dijeda >24 jam | `profile_incomplete:{interval_id}:{episode_started_at}` |
+| Ambang biaya (80%/100%) | `budget:{YYYY-MM}:{80\|100}` |
+| Runtime monitor | `runtime_monitor:{pause_started_at}` |
+| AI tidak tersedia >1 jam | `llm_outage:{outage_started_at}` |
+| Kunci/kredit LLM ditolak | `llm_halted:{halt_started_at}` |
+
+Episode baru dimulai setelah kondisi pulih lalu gagal lagi. Bila status operasional belum aktif atau kanal email dijeda, pesan hanya masuk banner web dan log (`FR-NOTIF-15`, `FR-SETTINGS-09`).
+
+### 3.11 Keputusan teknologi
+
+| Aspek | Pilihan | Alasan | Alternatif yang tidak dipilih |
+|---|---|---|---|
+| Framework | Laravel (PHP) | Auth, sesi, CSRF, rate limit, antrean, penjadwal, migrasi, CLI, dan validasi sudah tersedia | Node/TypeScript (membutuhkan banyak rakitan sendiri) |
+| Front-end | Inertia + React + TypeScript + Material UI | Pilihan pemilik; satu proyek tanpa API terpisah | Livewire (lebih ringan, tetapi tidak dipilih) |
+| Basis data | MySQL 8.4 LTS | Pilihan pemilik; transaksi InnoDB dan penguncian baris cukup untuk antrean, outbox, dan lock | PostgreSQL, SQLite |
+| Antrean | Bawaan Laravel di database | Tanpa komponen tambahan; volume kecil; pekerjaan tahan restart | Redis dan broker lain |
+| Render | Chrome headless dari PHP | Satu bahasa, satu image; jalur render hanya cadangan dan dinonaktifkan bila sandbox penuh tidak tersedia | Playwright terpisah (tetap opsi) |
+| HTTPS | Caddy | Sertifikat otomatis; Tailscale hanya menutup port publik | Nginx + certbot |
+| Distribusi | Docker Compose, GHCR, tarik manual | Sederhana; pemilik mengendalikan kapan versi diganti | Deploy otomatis (ditunda) |
+| Tes | Pest, Larastan, Pint, Vitest | Standar ekosistem Laravel dan React | — |
+| Enkripsi backup | age | Sederhana; kunci publik di environment, privat di password manager | — |
+| Email | Mailer Laravel; SMTP satu-satunya transport MVP | Netral penyedia; penyedia diganti lewat pengaturan (`FR-NOTIF-01`, `18`); transport lain ditunda | API vendor tertentu atau bot chat (digantikan oleh preferensi pemilik, E31) |
+| Pengaturan | Default di kode, override di database, enkripsi aplikasi (`APP_KEY`) | Tanpa edit berkas dan restart; satu sumber kebenaran | Berkas config yang diedit manual (digantikan, E32) |
+| Lisensi | MIT | Pilihan pemilik | Apache-2.0, AGPL-3.0 |
+
+### 3.12 Aspek lintas komponen
+
+- **Waktu**: semua waktu disimpan UTC; penjadwal, batas hari kedaluwarsa, reset kuota, dan tampilan memakai WIB.
+- **Pengaturan**: divalidasi saat simpan; aplikasi start dalam keadaan belum dikonfigurasi dan memberi banner, tidak pernah menolak start karena pengaturan (`FR-LLM-12`, `FR-SETTINGS-06`).
+- **Pencatatan**: JSON ke stdout dengan request/job ID; tanpa isi profil, deskripsi, permintaan, atau jawaban LLM; rotasi oleh Docker; retensi 30 hari (`NFR-SEC-10`).
+- **Penanganan error**: pekerjaan yang gagal mencatat alasan terstruktur dan menjadwalkan percobaan berikutnya sesuai kebijakan komponennya; error tak terduga masuk `failed_jobs` dan log.
+- **Bahasa antarmuka**: Bahasa Indonesia, ditulis langsung di komponen (multi-bahasa ditunda; `NFR-UX-07`).
+
+### 3.13 Pengaturan (`App\Settings`)
+
+Satu pintu untuk semua pengaturan non-infrastruktur: default di kode, override di database, diedit lewat halaman Pengaturan (`FR-SETTINGS-06`, `14`, `15`). Hanya kredensial infrastruktur yang tetap di environment (§6.8).
+
+| Unit | Tanggung jawab |
+|---|---|
+| `SettingDefinitions` (kode) | Daftar kunci pengaturan tingkat M, S, dan D: tipe, default, rentang, bagian halaman, penanda rahasia, aturan antarnilai (mis. cap peran harus lebih kecil dari batas kategori, `FR-AI-05`). Parameter tingkat T tidak ada di sini; ia konstanta di kode |
+| `SettingsStore` | Membaca override dari `settings`; menyimpan perubahan satu bagian dalam satu transaksi bersama baris `setting_versions` (append-only); `DELETE /settings/{bagian}/{key}` menghapus override dan menulis baris `setting_versions` baru (`FR-SETTINGS-15`) |
+| `SettingsValidator` | Validasi per bagian saat simpan: tipe, rentang, relasi antarnilai (termasuk `notify.operational_reserve` ≤ `notify.daily_cap` dan plafon harian tidak boleh kosong; default 100, rentang 1–1000), format email, aturan alamat (https, alamat privat, port SMTP), serta pemicu konfirmasi password termasuk perubahan port SMTP. Gagal berarti penyimpanan ditolak dan pengaturan aktif tidak berubah (`FR-LLM-12`, `FR-NOTIF-17`, `FR-SETTINGS-13`) |
+| `SecretWriter` / `SecretReader` | `SecretWriter` (`put`, `forget`, `exists`) dipakai web dan worker; `SecretReader` (`reveal`) hanya terdaftar di proses worker dan perintah CLI, tidak pernah di web (§6.8) |
+| `SensitiveChangeGuard` | Mewajibkan password saat ini dan menghapus rahasia lama bila tujuan koneksi (base URL LLM, host/port SMTP) atau alamat penerima berubah (`FR-SETTINGS-13`) |
+| `SettingsSnapshot` | Objek tidak berubah berisi nilai efektif (default ditimpa override). Dibuat satu kali di awal tiap pekerjaan dan request dan dipakai sampai selesai, sehingga satu pekerjaan konsisten. Membawa `snapshot_hash` dan `rules_hash` (hash nilai tingkat S + versi kode aturan). `CoreConfig` untuk `App\Core` dibangun dari snapshot ini |
+| `ConfigurationStatus` | Menurunkan status per kelompok: LLM (kedua slot punya profil aktif dengan kunci terisi dan `last_test_ok` per profil yang diuji benar), email (field wajib lengkap dan valid), profil (`is_complete`), dan status turunan `notifications.operational` (aktif otomatis bila email terkonfigurasi dan kanal tidak dijeda; ditampilkan di UI, bukan toggle manual; `FR-SETTINGS-09`). Dipakai banner, kartu Setup, `PipelineTick`, dan `FR-SETTINGS-08` |
+| `GateEvaluator` | Membandingkan `version_hash` + `structured_mode` tiap slot profil aktif dan `rules_hash` dengan `validated_versions`; perubahan `structured_mode` (walau `version_hash` tetap) atau atribut versi membuat evaluasi usang dan mematikan notifikasi lowongan sampai evaluasi ulang lulus; menulis flag gate ke `system_flags` (§2.8) |
+
+**Efek perubahan menurut tingkat** (`FR-SETTINGS-14`):
+
+| Tingkat | Contoh | Efek |
+|---|---|---|
+| M (operasional) | frekuensi crawl, kuota dan biaya, threshold, jam digest, N digest (default 10, rentang 1–50), batas email individual per run (default 10), plafon email harian wajib (default 100, rentang 1–1000, tidak dapat dikosongkan), cadangan operasional (default 10, ≤ plafon), parameter profil LLM | Versi pengaturan baru; berlaku pada pekerjaan berikutnya (snapshot baru, paling lambat sekitar satu menit); tidak menyentuh release gate |
+| S (penilaian lanjutan) | bobot, batas kategori, cap peran, ambang coverage dan confidence, angka prefilter, batas item atomik | Versi baru dengan `rules_hash` baru; `RescoreJob` menghitung ulang skor dari rincian tersimpan tanpa LLM; `GateEvaluator` mematikan notifikasi lowongan bila belum ada versi tervalidasi dengan hash itu, dan menyalakannya lagi bila nilai dikembalikan persis ke hash yang pernah tervalidasi (`FR-SETTINGS-15`) |
+| D (daftar acuan, kata kunci) | bidang, wilayah, jurusan, sertifikasi, kata kunci Program Pelatihan (`match_mode` tersimpan) | Hanya lewat Terapkan (§4.6): satu transaksi menulis item, menambahkan baris append-only `reference_list_versions` (versi, snapshot, hash), memindahkan `reference_state.applied_version`/`applied_hash`, lalu `ApplyReferenceListJob` dijadwalkan. Perubahan daftar yang dipakai ekstraksi (bidang, wilayah, jurusan, sertifikasi) memicu ekstraksi ulang prioritas terendah dan auto-retry `analisis_gagal` tahap `ekstraksi`; perubahan kata kunci Program Pelatihan hanya penentuan ulang jenis oleh backend tanpa LLM + prefilter. Tidak menyentuh gate dan tidak mematikan notifikasi lowongan; versi daftar dicatat sebagai informasi (`FR-AI-17`, `FR-JOB-05`) |
+| T (tetap di kode) | keamanan, kesopanan crawl, retensi, target evaluasi, ambang monitor, rubrik, daftar pemicu render, heartbeat 30 dtk dan TTL 5 mnt lock evaluasi | Tidak ada di web; berubah lewat deploy |
+
+**Aturan lain.** Penjadwal berjalan tiap menit dan `DueWorkDispatcher` memeriksa pengaturan Operasional dan Notifikasi untuk menentukan pekerjaan yang jatuh tempo (crawl per sumber, digest), sehingga mengubah frekuensi atau jam tidak perlu restart. Setiap simpan atau reset menulis versi baru; tidak ada tampilan riwayat di web. Selama evaluasi berjalan, bagian Penilaian dan profil kandidat ditolak diedit (§3.14). Aplikasi start dalam keadaan belum dikonfigurasi dan tidak pernah menolak start karena pengaturan.
+
+### 3.14 Evaluasi dari web (`App\Evaluation`)
+
+Evaluasi kualitas dapat dijalankan dari bagian LLM atau lewat CLI; keduanya memakai kode yang sama (`FR-LLM-17`, `FR-AI-29`).
+
+1. **Pratinjau dan konfirmasi.** Pemilik memilih pasangan profil (default: pasangan aktif). `EvaluationPlanner` menghitung perkiraan jumlah panggilan (kasus × tahap × 2 run, ditambah uji injeksi dan stabilitas) dan biaya (bila harga tersedia; bila belum lengkap, tampil peringatan biaya/mode token dan perkiraan token), lalu meminta konfirmasi. Fixtures di `/data/eval` diperiksa lebih dulu oleh `FixtureStatus`: **40 lowongan nyata (20 kalibrasi + 20 hold-out) + 10 kasus gerbang sintetis + 10 cadangan**, komposisi minimal 5 kasus "Tidak diketahui" dan 4 lowongan Program Pelatihan dengan 3 nama berbeda + 1 hard negative, serta semua label lengkap. Bila belum memenuhi, tombol nonaktif dengan alasan (`FR-LLM-18`).
+2. **Lock eksklusif dan pembekuan.** Evaluasi web dan CLI berbagi satu lock eksklusif di tabel `evaluation_lock` (`holder`, `heartbeat_at` diperbarui tiap 30 detik, `expires_at` TTL 5 menit; `LockSweeperJob` membersihkan lock kedaluwarsa). CLI menolak bila evaluasi web berstatus `queued`/`running` dan sebaliknya. Saat dikonfirmasi, baris `evaluation_runs` (`queued`) menyimpan `SettingsSnapshot`, pasangan profil, `version_hash` + `structured_mode` tiap slot, hash prompt, `test_set_version`, dan `candidate_key`. Selama ada run `queued`/`running` (atau lock aktif), penyuntingan profil kandidat dan bagian Penilaian ditolak (`FR-AI-29`, `FR-LLM-17`).
+3. **Gate dua tahap otomatis dalam satu grup.** Satu aksi evaluasi gate menjalankan dua run berurutan otomatis dalam satu `gate_group_id` (`pass_no` 1 lalu 2) pada `candidate_key` yang sama tanpa perubahan di antaranya. Bila run pertama gagal, run kedua ditandai `skipped` dan grup gagal. Hanya grup yang lulus yang menulis `validated_versions` (hash prompt, `version_hash` + `structured_mode` tiap slot, `rules_version`, `rules_hash`, `test_set_version`, metrik, timestamp). `eval:run` di CLI tanpa flag berperilaku sama dengan gate web (dua run berurutan termasuk uji injeksi dan stabilitas); tidak ada mode tambahan (`FR-AI-24`, `FR-LLM-17`).
+4. **Eksekusi.** `EvaluationRunJob` di antrean `evaluation` menjalankan Tes koneksi (`llm:check`) per profil yang diuji lebih dulu, lalu menjadwalkan `EvaluateCaseJob` per kasus (idempoten per run, kasus, dan nomor run). Setiap job memeriksa status `cancelled` sebelum bekerja, sehingga pembatalan efektif dalam hitungan detik. Satu proses `evaluation` berarti satu run pada satu waktu; laju mengikuti `requests_per_minute` profil. Panggilan bertujuan `eval` dicatat di `llm_calls` (termasuk `profile_id` dan `evaluation_run_id`) tetapi tidak dibatasi hard stop biaya operasional (`NFR-COST-05`).
+5. **Hasil.** Agregat dihitung (recall, precision, interval Wilson), disimpan lengkap, dan ditampilkan hanya sebagai agregat untuk hold-out. Setelah `--reveal`, `fixtures_hash` dicatat pada run evaluasi berikutnya. Versi live terakhir di `validated_versions` tetap berlaku setelah `--reveal` menaikkan `test_set_version` sampai evaluasi berikutnya dengan set uji baru (`FR-AI-24`, `FR-AI-29`).
+6. **Pemakaian hold-out.** `candidate_key` = hash(`version_hash` tiap slot + `structured_mode` tiap slot + hash prompt + `rules_hash`). Pemakaian hold-out dihitung **sekali per `candidate_key` per `test_set_version` aktif** begitu satu hasil kasus hold-out tersimpan (bukan per run atau per tahap), termasuk run yang kemudian dibatalkan atau gagal; menjalankan ulang kandidat yang sama tidak menambah hitungan. `--reveal` menaikkan `test_set_version`, hitungan set baru mulai dari nol, riwayat set lama tetap disimpan. Jumlah kandidat berbeda ditampilkan; mulai kandidat ke-4 muncul peringatan bahwa hasilnya indikatif; kandidat tidak diblokir (`FR-AI-23`).
+7. **Fixtures dan CLI.** Hanya CLI yang boleh menulis fixtures; worker bersifat read-only dan tidak ada rute unggah web. `--reveal` (CLI saja) memindahkan kasus hold-out ke kalibrasi, menarik pengganti dari cadangan secara atomik (tulis file sementara lalu rename), menolak bila cadangan kosong, menaikkan `test_set_version`, dan mencatat audit di `fixture_mutations`. `--debug-dump` juga hanya di CLI dan tidak punya rute web (`FR-AI-29`).
+8. **Lanjutkan.** Tombol **Lanjutkan** pada pause kualitas (`POST /settings/notifikasi/resume`) memeriksa grup dua run yang lulus di `evaluation_runs` sebelum menghapus flag pause; pause kanal email diperiksa lewat email uji berhasil (`FR-AI-24`, `FR-AI-27`).
+
+---
+
+## 4. Data design
+
+### 4.1 Prinsip
+
+| Prinsip | Penerapan |
+|---|---|
+| Satu basis data | MySQL 8.4, `utf8mb4`, mesin InnoDB; pengguna aplikasi berhak minimal, pengguna migrasi/backup terpisah |
+| Waktu | Semua kolom waktu disimpan UTC (`DATETIME(3)`), ditampilkan WIB |
+| Kunci | PK bilangan bulat otomatis; ID entri profil memakai kolom `opaque_id` terpisah (stabil, tidak mengungkap isi) |
+| URL unik | Kolom `url_hash` (SHA-256) untuk batasan unik, karena batas panjang indeks pada URL panjang |
+| Append-only | Ekstraksi dan analisis tidak ditimpa; yang terbaru ditandai `is_current` |
+| Snapshot | Payload profil-LLM disimpan per versi profil agar analisis lama bisa direproduksi |
+| Retensi | Lowongan dipurge 6 bulan setelah kedaluwarsa lewat relasi berantai; snapshot profil milik profil sehingga tidak ikut terhapus |
+| Rahasia | Kunci LLM dan kredensial SMTP disimpan terenkripsi (kunci aplikasi `APP_KEY`) di tabel `secrets`; tidak pernah dikirim ke browser |
+| Versi pengaturan | Setiap simpan pengaturan menulis baris `setting_versions` append-only |
+| Perubahan skema | Hanya lewat migrasi Laravel yang kecil; database dicadangkan sebelum migrasi (DDL MySQL tidak dapat dibatalkan otomatis) |
+
+### 4.2 Diagram hubungan entitas
+
+```mermaid
+erDiagram
+    SOURCES ||--o{ JOBS : memiliki
+    SOURCES ||--o{ SOURCE_URL_EXCLUSIONS : memiliki
+    SOURCES ||--o{ CRAWL_RUNS : mencatat
+    SOURCES ||--o| SOURCE_TEST_RESULTS : hasil_terakhir
+    JOBS ||--o{ EXTRACTIONS : memiliki
+    EXTRACTIONS ||--o{ REQUIREMENTS : berisi
+    JOBS ||--o{ ANALYSES : memiliki
+    ANALYSES ||--o{ ANALYSIS_REQUIREMENT_RESULTS : berisi
+    REQUIREMENTS ||--o{ ANALYSIS_REQUIREMENT_RESULTS : dinilai
+    PROFILES ||--o{ PROFILE_VERSIONS : snapshot
+    PROFILE_VERSIONS ||--o{ ANALYSES : dipakai
+    PROFILES ||--o{ PROFILE_ENTRIES : memiliki
+    JOBS ||--o{ NOTIFICATION_OUTBOX : memiliki
+    JOBS ||--o{ AI_JOB_USAGE_DAYS : kuota
+    JOBS ||--o{ LLM_CALLS : memicu
+    EVALUATION_RUNS ||--o{ EVALUATION_CASE_RESULTS : berisi
+    VALIDATED_VERSIONS ||--o{ EVALUATION_RUNS : dibuktikan_oleh
+    LLM_PROFILES ||--o{ LLM_SLOT_ASSIGNMENTS : dipilih
+    LLM_PROFILES ||--o{ EVALUATION_RUNS : dievaluasi
+    REFERENCE_STATE ||--o{ REFERENCE_ITEMS : memuat
+    REFERENCE_STATE ||--o{ REFERENCE_LIST_VERSIONS : menunjuk
+```
+
+### 4.3 Tabel utama
+
+Tipe ditulis ringkas. **PK** kunci utama, **FK** kunci asing, **UQ** unik, **IX** indeks.
+
+#### Akun dan pengaturan
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `users` | `id`, `username` UQ, `password_hash`, `login_enabled`, `created_at` | Hanya satu baris; dibuat lewat kode setup (`FR-AUTH-10`). Mengubah username/password atau `user:reset` menghapus semua baris `sessions`; `user:reset` juga menetapkan `login_enabled` salah sampai kode setup dipakai (`FR-AUTH-11`, `12`) |
+| `sessions` | `id`, `user_id`, `payload`, `last_activity` | Driver database Laravel (`FR-AUTH-05`) |
+| `settings` | `key` PK, `value` JSON, `updated_at` | Hanya nilai yang berbeda dari default (override tingkat M dan S); kunci tak dikenal ditolak (`FR-SETTINGS-02`, `06`). Reset ke default lewat `DELETE /settings/{bagian}/{key}` menghapus override dan menulis versi baru (`FR-SETTINGS-15`) |
+| `system_flags` | `key` PK, `state`, `reason`, `resume_condition`, `since`, `meta` JSON | Pause kualitas, `llm_halted`, kanal email dijeda, status biaya (hanya saat mode biaya aktif), backlog guard, status circuit breaker, status belum dikonfigurasi. Status `notifications.operational` tidak disimpan di sini karena merupakan status turunan (`FR-SETTINGS-09`). Lock evaluasi berada di tabel `evaluation_lock`, bukan di sini |
+
+#### Pengaturan, rahasia, dan profil LLM
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `setting_versions` | `id`, `snapshot` JSON, `snapshot_hash`, `rules_hash`, `created_at` | Append-only: satu baris tiap simpan pengaturan (nilai efektif non-rahasia). `rules_hash` = hash nilai tingkat S + versi kode aturan; dipakai `analyses` (`config_hash`, `rules_version`) dan `validated_versions` (`FR-SETTINGS-15`, `NFR-AI-04`). Tidak ada tampilan riwayat di web |
+| `secrets` | `key` PK (mis. `llm:{profile_id}:api_key`, `smtp:password`), `ciphertext`, `updated_at` | Dienkripsi dengan `APP_KEY`; write-only dari web (`put`/`forget`/`exists`); hanya `worker` yang mendekripsi; pengguna database collector tidak punya hak apa pun pada tabel ini |
+| `llm_profiles` | `id`, `name` UQ, `api_style`, `provider_label`, `base_url`, `model_id`, `temperature`, `max_output_tokens`, `timeout`, `requests_per_minute`, `structured_mode`, `prompt_cache`, `price` JSON NULL, `version_hash`, `key_filled` BOOL, `last_test_at`, `last_test_ok` | `version_hash` = hash atribut penentu versi (`api_style`, `provider_label`, `model_id`, suhu, batas panjang jawaban; `FR-LLM-10`) dan **tidak** memuat `structured_mode`; mengubah atribut versi atau `structured_mode` menandai evaluasi usang dan mematikan notifikasi lowongan sampai evaluasi ulang lulus. `structured_mode` disimpan per slot pada run evaluasi dan versi tervalidasi. Kunci ada di `secrets`. `last_test_ok`/`last_test_at` disimpan per profil dan kembali "belum diuji" bila model, endpoint (`base_url`), atau kunci berubah (`FR-LLM-13`) |
+| `llm_slot_assignments` | `slot` PK (`extraction`/`analysis`), `profile_id` FK | Satu profil aktif per slot (`FR-LLM-02`, `11`) |
+| `setup_codes` | `id`, `code_hash`, `purpose` (`create_account`/`reset`), `created_at`, `used_at` NULL | Hanya hash. Kode lama tidak berlaku ketika kode baru terbit; hangus saat dipakai (`FR-AUTH-10`, `12`) |
+
+#### Daftar acuan
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `reference_items` | `id`, `list_kind` (`bidang`/`wilayah`/`jurusan`/`sertifikasi`/`kata_kunci_program_pelatihan`), `code`, `label`, `aliases` JSON, `related_codes` JSON NULL, `match_mode` (`phrase_ci`/`abbrev_upper`, hanya untuk kata kunci Program Pelatihan), `is_archived`, `is_example`, `sort_order` | UQ(`list_kind`,`code`). `code` stabil walau label diganti. Yang dipakai profil atau lowongan tidak dapat dihapus, hanya diarsipkan. UI menawarkan `match_mode` dengan inferensi awal (token tunggal pendek berhuruf kapital → `abbrev_upper`, selain itu `phrase_ci`); backend selalu memakai mode tersimpan (`FR-JOB-05`) |
+| `reference_state` | `list_kind` PK, `applied_version`, `applied_hash`, `applied_at` | Menunjuk versi aktif di `reference_list_versions`; `applied_hash` = hash snapshot versi aktif; dicatat di ekstraksi dan analisis bersama versi sebagai informasi |
+| `reference_list_versions` | `id`, `list_kind`, `version`, `snapshot` JSON, `hash`, `created_at` | Append-only; ditulis saat Terapkan (satu baris per Terapkan). UQ(`list_kind`,`version`). Menjaga reproduksibilitas daftar acuan |
+| `reference_drafts` | `list_kind` PK, `payload` JSON, `updated_at` | Draf yang belum berlaku; dasar pratinjau dampak. Impor YAML menulis ke sini, bukan langsung berlaku |
+
+#### Profil
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `profiles` | `id`, `birth_year` NULL, `domicile`, `target_positions` JSON, `target_fields` JSON, `preferences` JSON, `certifications_none` BOOL, `current_version`, `profile_hash`, `is_complete`, `ever_complete_at` NULL | Satu baris. `target_fields` (bidang target, boleh kosong) dan `preferences` tidak masuk hash (`FR-PROFILE-09`) |
+| `profile_entries` | `id`, `profile_id` FK, `opaque_id` UQ, `kind` (`experience`/`project`/`education`/`certification`/`skill_hard`/`skill_soft`), `data` JSON, `sort_order` | `opaque_id` tidak berubah saat diurutkan atau diedit (`FR-PROFILE-12`). Jurusan memakai nilai dari daftar acuan atau teks "Lainnya" |
+| `profile_versions` | `id`, `profile_id` FK, `version`, `payload` JSON, `payload_hash`, `created_at` | **Snapshot payload minim** yang dikirim ke LLM (`FR-PROFILE-09`, `NFR-SEC-07`). Dibuat hanya saat hash berubah |
+| `profile_incomplete_intervals` | `id`, `started_at`, `ended_at` NULL | Interval profil tidak lengkap; dasar waktu efektif (`FR-NOTIF-11`) |
+
+#### Sumber dan crawl
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `sources` | `id`, `company_name`, `career_url`, `extra_hosts` JSON, `link_selector` NULL, `status` (`belum_dites`/`aktif`/`bermasalah`/`nonaktif`), `status_reason`, `butuh_render` BOOL, `render_reason` NULL, `last_checked_at`, `last_complete_crawl_at`, `baseline_link_count`, `failure_streak`, `transient_streak`, `last_manual_run_at` | Perubahan URL/host/selector mengembalikan status ke `belum_dites` (`FR-SOURCE-15`). `butuh_render` menandai sumber yang penemuan/tampilannya memerlukan render saat jalur render dinonaktifkan (`FR-COLLECT-05`, `FR-SOURCE-02`) |
+| `source_url_exclusions` | `id`, `source_id` FK, `url_hash`, `url`, `reason` (`path`/`manual`/`ai`), UQ(`source_id`,`url_hash`) | `FR-COLLECT-04` |
+| `source_test_results` | `source_id` PK/FK, `result` JSON, `ran_at`, `passed` | Hasil terakhir Tes sumber (`FR-COLLECT-14`). Pada sumber berstatus `aktif`, `passed=false` dari tes ulang disimpan dan ditampilkan sebagai peringatan tanpa menurunkan status, baseline, atau hitungan (`FR-SOURCE-05`) |
+| `crawl_runs` | `id`, `source_id` FK, `started_at`, `finished_at`, `pages_fetched`, `links_found`, `new_jobs`, `truncated` BOOL, `complete` BOOL, `drastic_drop` BOOL, `error` | Dasar peringatan "crawl terpotong" dan syarat absence |
+| `source_locks` | `source_id` PK, `holder`, `heartbeat_at`, `expires_at` | Lock per sumber; diperbarui tiap langkah (§3.9) |
+| `render_lock` | `slot` PK, `holder`, `heartbeat_at`, `expires_at` | Satu render global |
+| `domain_throttle` | `host` PK, `next_allowed_at` | Jeda minimal 1,5 detik per domain |
+
+#### Lowongan dan hasil pemrosesan
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `jobs_posting` (model `Job`) | `id`, `source_id` FK, `url`, `url_hash` UQ(`source_id`,`url_hash`), `company`, `title`, `job_type`, `level` (`entry`/`junior`/`mid`/`senior`/`tidak_diketahui`), `location_text`, `regions` JSON, `work_arrangement`, `fields` JSON (array kode bidang, `FR-JOB-17`), `description` (teks halaman bersih dari collector), `qualifications` JSON (array `persyaratan[].teks`), `salary_text`, `published_at`, `deadline`, `first_seen_listing`, `first_seen`, `last_verified_at`, `career_page_url`, `status` (`aktif`/`kedaluwarsa`/`tidak_diketahui`), `unknown_reason`, `content_hash`, `pipeline_state`, `tahap_gagal` (padanan `failed_stage` di FR-AI-08), `not_assessable_reason` NULL, `detail_attempts`, `validation_failure_count`, `provider_failure_count`, `next_attempt_at`, `window_closed_at`, `is_backfill`, `is_multi_position`, `dedup_key`, `duplicate_of` | Kolom hasil ekstraksi adalah salinan nilai dari ekstraksi terbaru untuk kecepatan daftar. `fields` menyimpan array kode bidang (bukan satu nilai); `level` memakai enum resmi `FR-JOB-02`; `qualifications` diturunkan dari `persyaratan[].teks`; `description` berasal dari teks bersih collector (`FR-JOB-01`). `not_assessable_reason` menyimpan satu alasan `tidak_dapat_dinilai` dengan prioritas `teks_pendek` → `tanpa_requirement` → `requirement_kurang` → `coverage_rendah`; untuk `teks_pendek` diisi sebelum ekstraksi tanpa panggilan LLM (`FR-AI-02`, `FR-AI-06`). `dedup_key` dan `duplicate_of` disiapkan, belum dipakai. IX: (`pipeline_state`, `status`), (`first_seen`), (`deadline`) |
+| `extractions` | `id`, `job_id` FK, `content_hash`, `prompt_version`, `model_version`, `reference_versions` JSON (versi + hash tiap daftar), `result` JSON, `coverage`, `not_assessable_reason` NULL, `is_current`, `created_at` | Append-only; ekstraksi ulang saat prompt/model ekstraksi atau daftar acuan yang dipakai ekstraksi (bidang, wilayah, jurusan, sertifikasi) berubah (dibandingkan lewat `reference_versions`); perubahan kata kunci Program Pelatihan tidak memicu ekstraksi ulang (`FR-AI-17`, `FR-JOB-05`) |
+| `requirements` | `id`, `extraction_id` FK, `requirement_ref`, `text`, `category`, `importance`, `scope` (`umum`/`spesifik`), `is_ambiguous`, `gate_type` NULL, `gate_value` JSON NULL, `gate_strictness` NULL (`tegas`/`lunak`), `job_quote` | Rincian per requirement (`FR-AI-03`); `is_ambiguous`, `scope`, dan `gate_strictness` dikeluarkan tahap ekstraksi; `nilai_peran` bukan requirement; soft skill digabung sebagai kategori `lainnya` berbobot 1 (3 bila wajib). Tabel terpisah agar evaluasi dan audit dapat menghitung per requirement |
+| `analyses` | `id`, `job_id` FK, `extraction_id` FK, `profile_version_id` FK, `prompt_version`, `model_version`, `structured_mode` JSON (per slot), `rules_version`, `config_hash`, `reference_versions` JSON (versi + hash daftar), `duration_reference_date`, `age_reference_date`, `role_value`, `raw_score`, `final_score`, `category`, `confidence`, `gate_status`, `not_assessable_reason` NULL, `reasoning`, `skill_gap` JSON, `is_current`, `analyzed_at` | Append-only; hanya satu `is_current` per lowongan (`FR-AI-02`, `NFR-AI-04`). `duration_reference_date` = tanggal analisis (dasar durasi pengalaman); `age_reference_date` = `published_at` bila ada, selain itu tanggal analisis (dasar umur; `FR-AI-28`). `not_assessable_reason` mengikuti prioritas tunggal `FR-AI-06` |
+| `analysis_requirement_results` | `id`, `analysis_id` FK, `requirement_id` FK, `status` (1/0,5/0), `profile_evidence_ids` JSON, `profile_quote`, `merged_from` JSON NULL | Evidence memakai ID entri buram. Tahap analisis hanya mengeluarkan status dan bukti per requirement (tanpa `is_ambiguous`); requirement gerbang dievaluasi untuk eligibility tetapi dikeluarkan dari skor, coverage, dan syarat minimal 2 requirement (`FR-AI-03`, `FR-AI-06`) |
+| `ai_job_usage_days` | `usage_date`, `job_id`, UQ | Menghitung kuota per lowongan unik per hari (`NFR-COST-05`) |
+| `llm_calls` | `id`, `slot`, `profile_id`, `purpose` (`extraction`/`analysis`/`check`/`eval`), `job_id` NULL, `evaluation_run_id` NULL, `model_version`, `input_tokens`, `output_tokens`, `cached_tokens`, `latency_ms`, `status`, `error_class`, `cost_usd` NULL, `created_at` | Hanya metadata; tanpa isi (`FR-LLM-15`). `evaluation_run_id` terisi untuk panggilan milik evaluasi; `profile_id` menunjuk profil yang dipakai. Dasar pengukuran biaya dan token |
+
+#### Notifikasi
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `notification_outbox` | `id`, `kind` (`individual`/`digest`/`operational`), `job_id` NULL, `dedupe_key` UQ (non-null), `window_id` NULL (informasional), `status` (`pending`/`sending`/`sent`/`failed`/`unknown`), `payload` (subject, isi teks, tautan), `provider_message_id` NULL, `attempts`, `next_attempt_at`, `error`, `created_at`, `sent_at` | UQ(`dedupe_key`) (`FR-NOTIF-14`). Nilai `dedupe_key`: `job:{id}:individual:first`, `job:{id}:individual:upgrade` (tanpa kategori), `digest:{tanggal_WIB}`, `operational:{episode_key}`. `dedupe_key` selalu terisi sehingga UNIQUE MySQL benar-benar mencegah duplikat; `window_id` hanya informasional. Tidak ada `part_no` karena digest dikirim sebagai satu email. Jumlah email per hari (plafon wajib, `FR-NOTIF-17`) dihitung dari `sent_at` pada hari WIB |
+| `job_notification_state` | `job_id` PK/FK, `last_category`, `notified_at`, `eligible_at`, `candidate_window_started_at`, `missed_at` NULL, `missed_reason` NULL | State kandidat notifikasi berbasis tarik; anti-duplikat dan kenaikan kategori (`FR-NOTIF-07`). Jendela kirim = `min(penutupan jendela kandidat, eligible_at + 24 jam)`; kandidat yang tidak terkirim sampai jendela berakhir dicatat `missed_at`/`missed_reason` (`FR-NOTIF-08`) |
+
+#### Evaluasi dan versi
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `validated_versions` | `id`, `prompt_hash`, `extraction_model_version`, `analysis_model_version`, `extraction_version_hash`, `analysis_version_hash`, `extraction_structured_mode`, `analysis_structured_mode`, `rules_version`, `rules_hash`, `reference_list_version` (informasi, bukan syarat kecocokan), `test_set_version`, `metrics` JSON, `validated_at`, `is_live` | Catatan versi yang lulus release gate (`FR-AI-24`, `FR-LLM-10`); ditulis hanya bila grup dua tahap lulus. Dibandingkan dengan pasangan profil aktif (`version_hash` + `structured_mode` tiap slot) dan `rules_hash` saat start dan setiap kali profil aktif, `structured_mode`, atau aturan penilaian berubah (`GateEvaluator`, §3.13). Versi live terakhir tetap berlaku setelah `--reveal` menaikkan `test_set_version` sampai evaluasi berikutnya dengan set uji baru |
+| `evaluation_runs` | `id`, `kind` (`gate`/`calibration`/`injection`/`stability`/`check`), `gate_group_id` NULL, `pass_no` NULL (1/2), `extraction_profile_id`, `analysis_profile_id`, `extraction_version_hash`, `analysis_version_hash`, `extraction_structured_mode`, `analysis_structured_mode`, `candidate_key`, `candidate_version` JSON, `test_set_version`, `fixtures_hash` NULL, `config_snapshot` JSON, `status` (`queued`/`running`/`cancelled`/`done`/`skipped`), `progress`, `estimated_calls`, `estimated_cost`, `confirmed_at`, `started_at`, `finished_at`, `aggregate_metrics` JSON, `passed` | Hold-out hanya tampil agregat (`FR-AI-29`). Satu aksi evaluasi gate menjalankan dua run berurutan otomatis dalam satu `gate_group_id` (`pass_no` 1 lalu 2); bila run 1 gagal, run 2 `skipped` dan grup gagal. `fixtures_hash` dicatat pada run berikutnya setelah `--reveal`. `candidate_key` = hash(`version_hash` tiap slot + `structured_mode` tiap slot + hash prompt + `rules_hash`); dasar hitungan pemakaian hold-out per `test_set_version` aktif (§3.14) |
+| `evaluation_case_results` | `id`, `run_id` FK, `case_ref`, `set` (`calibration`/`holdout`/`synthetic`/`reserve`), `expected`, `predicted`, `details` JSON, `revealed` BOOL, `used` BOOL | Disimpan lengkap; tampilan per kasus hold-out hanya lewat `--reveal` |
+| `evaluation_lock` | `id` PK (satu baris), `holder`, `heartbeat_at`, `expires_at` | Lock eksklusif evaluasi bersama web dan CLI; heartbeat tiap 30 detik, TTL 5 menit; `LockSweeperJob` menghapus lock kedaluwarsa (`FR-AI-29`, `FR-LLM-17`) |
+| `fixture_mutations` | `id`, `actor`, `action` (`reveal`), `case_ref`, `replacement_ref` NULL, `old_test_set_version`, `new_test_set_version`, `fixtures_hash`, `created_at` | Audit setiap mutasi fixtures oleh CLI (`--reveal`); tidak dapat ditulis dari web (`FR-AI-29`) |
+
+#### Tabel bawaan Laravel
+
+`jobs`, `failed_jobs`, `job_batches` (antrean), `cache`, `cache_locks`, `migrations`.
+
+### 4.4 Enumerasi
+
+| Enumerasi | Nilai |
+|---|---|
+| `jobs.status` | `aktif`, `kedaluwarsa`, `tidak_diketahui` |
+| `jobs.pipeline_state` | `menunggu_detail`, `detail_ok`, `detail_gagal`, `menunggu_ekstraksi`, `menunggu_analisis`, `dianalisis`, `tidak_dapat_dinilai`, `analisis_gagal`, `perlu_analisis_ulang`, `dikecualikan` |
+| `jobs.tahap_gagal` | `ekstraksi`, `analisis` (padanan `failed_stage` di FR-AI-08) |
+| `jobs.job_type` | `internship`, `program_pelatihan`, `fresh_graduate`, `junior_entry_level`, `lainnya`, `tidak_diketahui` |
+| `jobs.level` | `entry`, `junior`, `mid`, `senior`, `tidak_diketahui` (label UI: Entry, Junior, Mid, Senior, Tidak diketahui; `FR-JOB-02`) |
+| `sources.status` | `belum_dites`, `aktif`, `bermasalah`, `nonaktif` |
+| `confidence` | `tinggi`, `sedang`, `rendah` |
+| `category` | `sangat_cocok`, `cocok`, `cukup_cocok`, `kurang_cocok` |
+| `not_assessable_reason` | `teks_pendek`, `tanpa_requirement`, `requirement_kurang`, `coverage_rendah` (urutan = prioritas pemilihan satu alasan; `FR-AI-06`) |
+| `requirements.scope` | `umum`, `spesifik` |
+| `requirements.gate_strictness` | `tegas`, `lunak` |
+| `notification_outbox.kind` | `individual`, `digest`, `operational` |
+| `notification_outbox.status` | `pending`, `sending`, `sent`, `failed`, `unknown` |
+| `reference_items.list_kind` | `bidang`, `wilayah`, `jurusan`, `sertifikasi`, `kata_kunci_program_pelatihan` |
+| `reference_items.match_mode` | `phrase_ci`, `abbrev_upper` (hanya kata kunci Program Pelatihan; `FR-JOB-05`) |
+| `llm_profiles.api_style` | `openai`, `anthropic` |
+| `llm_slot_assignments.slot` | `extraction`, `analysis` |
+| `setup_codes.purpose` | `create_account`, `reset` |
+| `evaluation_runs.kind` | `gate`, `calibration`, `injection`, `stability`, `check` |
+| `evaluation_runs.status` | `queued`, `running`, `cancelled`, `done`, `skipped` |
+| `evaluation_case_results.set` | `calibration`, `holdout`, `synthetic`, `reserve` |
+| `fixture_mutations.action` | `reveal` |
+
+### 4.5 Waktu efektif dan jendela kandidat
+
+Interval jeda profil disimpan sekali dan global di `profile_incomplete_intervals`. Waktu efektif lowongan dihitung oleh `EffectiveTime` dari `first_seen`, waktu sekarang, dan interval tersebut. Kolom `window_closed_at` diisi oleh pemeriksaan berkala bila waktu efektif ≥ 3×24 jam, sehingga kueri kandidat cukup menyaring kolom itu tanpa menghitung ulang tiap baris. Lowongan dengan `first_seen` di dalam sebuah interval jeda ditandai tidak menjadi kandidat (`FR-NOTIF-08`).
+
+Definisi tunggal **"Dianalisis terlambat"** memakai ambang yang sama: dianalisis >3×24 jam waktu efektif sejak `first_seen`. Gangguan penyedia LLM hanya menunda dan mengirim satu pesan operasional per episode; ia tidak dengan sendirinya memberi badge tersebut. **Jendela kirim** sebuah kandidat eligible = `min(window_closed_at, eligible_at + 24 jam)`; bila kandidat belum terkirim sampai jendela itu berakhir, `SendOutboxJob`/`BuildDigestJob` mengisi `missed_at` dan `missed_reason` di `job_notification_state`. Lowongan yang melewati ambang "Dianalisis terlambat" tidak dinotifikasi; label "Notifikasi terlewat" terpisah dari itu (`FR-AI-26`, `FR-COLLECT-18`, `FR-NOTIF-08`).
+
+### 4.6 Pengaturan, default, dan daftar acuan
+
+Tidak ada lagi berkas config yang diedit pemilik. Default berada di kode; hanya nilai yang diubah yang disimpan di database (`FR-SETTINGS-06`).
+
+| Lokasi | Isi | Catatan |
+|---|---|---|
+| Kode: `App\Settings\SettingDefinitions` | Kunci, tipe, default, rentang, tingkat (M/S/D), bagian halaman, penanda rahasia, aturan antarnilai | Mengubah default berarti deploy versi baru. Tingkat M mencakup frekuensi crawl, kuota dan biaya, threshold, jam digest, N digest (default 10, rentang 1–50), batas email individual per run (default 10), plafon email harian **wajib** (default 100, rentang 1–1000, tidak dapat dikosongkan), cadangan operasional (default 10, tidak boleh melebihi plafon), dan parameter profil LLM (`FR-SETTINGS-14`, `FR-NOTIF-17`, `FR-NOTIF-09`). Tingkat S, D, T sesuai `FR-SETTINGS-14` |
+| Kode: konstanta dan `config/` Laravel (tingkat T) | Parameter keamanan, kesopanan crawl, retensi, retry dan circuit breaker, TTL lock crawl/render/evaluasi, heartbeat lock evaluasi (30 detik) dan TTL-nya (5 menit), batas respons, target evaluasi, time-box, ambang runtime monitor, jumlah kasus injeksi, rubrik, skema, batas crawl, aturan kedaluwarsa, jendela kandidat, backlog guard, batas retry manual, daftar pemicu render | Tidak tampil di web (`FR-SETTINGS-14`) |
+| Database: `settings`, `setting_versions` | Override nilai tingkat M dan S, versi append-only | §4.3. Reset satu kunci ke default lewat `DELETE /settings/{bagian}/{key}` menghapus override dan menulis versi baru (`FR-SETTINGS-15`) |
+| Database: `secrets`, `llm_profiles`, `llm_slot_assignments` | Rahasia terenkripsi; profil LLM dan penetapan slot | §4.3 |
+| Database: `reference_items`, `reference_state`, `reference_list_versions`, `reference_drafts` | Daftar acuan, kata kunci Program Pelatihan, versi daftar append-only | Draf, pratinjau, Terapkan |
+| Kode: `resources/reference-presets/*.yaml` | Preset awal (IT/SI, Jabodetabek, kata kunci Program Pelatihan) berlabel "contoh"; dimuat saat seeding pertama dan menjadi format impor/ekspor | Bukan sumber kebenaran sesudah seeding |
+| Environment | Kredensial infrastruktur: database (tiga pengguna), `APP_KEY`, domain dan `APP_URL`, kredensial S3, kunci publik age, `ALLOW_LOCAL_ENDPOINTS` | §6.8, §7.6 |
+
+Item daftar acuan punya `code` stabil (tidak berubah walau label diganti), `is_archived` (arsip, bukan hapus), alias, dan relasi bidang terkait. Kata kunci Program Pelatihan menyimpan `match_mode` (`phrase_ci`/`abbrev_upper`) dengan inferensi awal di UI; backend selalu memakai mode tersimpan (`FR-JOB-05`).
+
+Perubahan hanya berlaku lewat Terapkan: dalam satu transaksi item ditulis, satu baris `reference_list_versions` (`list_kind`, versi baru, `snapshot` JSON, `hash`) ditambahkan secara append-only, dan `reference_state.applied_version`/`applied_hash` dipindahkan ke versi itu; setelah commit `ApplyReferenceListJob` dijadwalkan. Ekstraksi dan analisis mencatat versi + hash daftar; prefilter menerima `ReferenceConfig` (`target_fields` dari profil, `related_codes` dari daftar bidang versi aktif, versi daftar) sehingga relasi bidang tidak di-hardcode dan analisis lama dapat direproduksi (`FR-SETTINGS-10`, `FR-AI-15`). Menerapkan perubahan daftar yang dipakai ekstraksi (bidang, wilayah, jurusan, sertifikasi) memicu satu gelombang ekstraksi ulang prioritas terendah dan evaluasi ulang prefilter/gerbang; perubahan daftar ini juga menjadi pemicu auto-retry `analisis_gagal` tahap `ekstraksi` (`FR-COLLECT-15`). Perubahan kata kunci Program Pelatihan hanya memicu penentuan ulang jenis oleh backend tanpa LLM dan evaluasi ulang prefilter, tanpa ekstraksi ulang (`FR-AI-17`, `FR-JOB-05`). Menerapkan daftar tidak mematikan notifikasi lowongan; versi daftar dicatat sebagai informasi, bukan syarat kecocokan release gate. Impor YAML menulis ke draf dan baru berlaku setelah Terapkan (`FR-SETTINGS-11`).
+
+### 4.7 Berkas dan volume
+
+| Lokasi | Isi | Catatan |
+|---|---|---|
+| Volume data uji (`/data/eval`) | 40 lowongan nyata berlabel (20 kalibrasi + 20 hold-out), 10 kasus gerbang sintetis, 10 sampel cadangan berlabel; komposisi minimal 5 kasus "Tidak diketahui" dan 4 lowongan Program Pelatihan dengan 3 nama berbeda + 1 hard negative | **Tidak masuk repo** (`FR-AI-23`); ikut backup terenkripsi; diisi sekali oleh pemilik. **Worker bersifat read-only**; **hanya CLI yang boleh menulis** (khusus `--reveal`: tulis file sementara lalu rename atomik, tarik pengganti dari cadangan, tolak bila cadangan habis, catat audit di `fixture_mutations`). Tidak dapat ditulis dari web (`FR-AI-29`, `FR-LLM-18`). Backup membaca volume ini |
+| Volume log | Log JSON | Rotasi oleh Docker |
+| Volume MySQL | Data basis data | Tidak dipublikasikan ke host |
+| `--debug-dump` | Berkas lokal sementara | Hanya saat dijalankan manual lewat CLI (`FR-LLM-15`) |
+
+### 4.8 Integritas dan transaksi
+
+| Kebutuhan | Mekanisme |
+|---|---|
+| Hasil analisis dan state kandidat konsisten | Satu transaksi menyimpan analisis, menandai `is_current`, dan memperbarui `job_notification_state` (`candidate_window_started_at`, `eligible_at`, `last_category`). Transaksi ini **tidak** menulis baris outbox; `SendOutboxJob`/`BuildDigestJob` menarik kandidat dari database (`FR-NOTIF-09`, `FR-NOTIF-14`) |
+| Tidak ada notifikasi ganda | UQ(`dedupe_key`) non-null di outbox + `job_notification_state` + pengecekan ulang saat kirim |
+| Klaim pekerjaan pipeline | `FOR UPDATE SKIP LOCKED` pada pemilihan lowongan |
+| Lock crawl/render | Baris dengan `expires_at`, diperbarui tiap langkah; `TestSourceJob` memakai `source_locks`, `render_lock`, dan slot paralel yang sama |
+| Lock evaluasi | Satu baris `evaluation_lock` dengan `holder`, `heartbeat_at` (diperbarui tiap 30 detik), `expires_at` (TTL 5 menit); web dan CLI memakai lock yang sama secara eksklusif; `LockSweeperJob` menghapus lock kedaluwarsa (`FR-AI-29`, `FR-LLM-17`) |
+| Kuota harian | UQ(`usage_date`,`job_id`) menjamin satu hitungan per lowongan per hari |
+| Pemakaian hold-out | Dihitung sekali per `candidate_key` per `test_set_version` aktif sejak satu hasil kasus hold-out tersimpan (termasuk run yang kemudian dibatalkan/gagal); `--reveal` menaikkan `test_set_version` |
+| Purge | `ON DELETE CASCADE` dari `jobs_posting` ke ekstraksi, requirement, analisis, hasil, outbox, dan state notifikasi |
+| Rahasia tidak bocor | Kolom `secrets.ciphertext` dienkripsi; DTO dan log tidak pernah memuat nilai; web hanya `put`/`forget`/`exists`; `SecretReader` hanya di worker dan CLI |
+| Versi pengaturan | Simpan/reset pengaturan = satu transaksi (nilai + baris `setting_versions`) |
+| Terapkan daftar acuan | Satu transaksi menulis item, menambahkan baris `reference_list_versions` (append-only, snapshot + hash), dan memindahkan `reference_state.applied_version`/`applied_hash`; job ekstraksi ulang dibuat setelah commit |
+| Mutasi fixtures (`--reveal`) | Hanya lewat CLI: tulis file sementara lalu rename atomik; memindahkan hold-out ke kalibrasi dan menarik pengganti dari cadangan; menolak bila cadangan kosong; menaikkan `test_set_version`; mencatat audit; `fixtures_hash` dicatat pada run berikutnya |
+
+---
+
+## 5. Interface design
+
+Bagian ini menjelaskan semua titik temu sistem: antarmuka web (UI), antarmuka ke layanan luar, perintah CLI, dan antarmuka antar-modul. Detail protokol layanan luar ditandai **"verifikasi saat implementasi"** bila bergantung pada dokumentasi penyedia yang bisa berubah.
+
+### 5.1 Ikhtisar
+
+| Jenis | Antarmuka | Protokol | Arah |
+|---|---|---|---|
+| Pengguna → sistem | Halaman web (Inertia) | HTTPS, HTML + JSON (Inertia) | Masuk |
+| Sistem → situs karier | Ambil halaman, sitemap, RSS, robots.txt; render browser | HTTPS (GET) | Keluar |
+| Sistem → penyedia LLM | Dua gaya endpoint (OpenAI-compatible, Anthropic-compatible) | HTTPS + JSON | Keluar |
+| Sistem → penyedia email | Mailer Laravel; SMTP satu-satunya transport MVP | SMTP dengan TLS | Keluar (satu arah) |
+| Sistem → penyimpanan backup | API S3-compatible | HTTPS | Keluar |
+| Pemilik → sistem | Perintah CLI | `docker compose run` | Masuk |
+| Modul ↔ modul | Antarmuka PHP (`PageFetcher`, `PageRenderer`, `RobotsPolicy`, `LlmClient`, `ReferenceConfig`, `FixtureStatus`, `EvaluationLock`, notifier) dan kontrak job | In-process / antrean database | Internal |
+| Operator → GHCR / GitHub | Build dan tarik image | HTTPS | Keluar |
+| Caddy → ACME | Sertifikat otomatis | HTTPS | Keluar |
+
+Tidak ada API publik untuk pihak ketiga, tidak ada webhook masuk (notifikasi email satu arah, `FR-NOTIF-01`), dan tidak ada balasan email yang diproses.
+
+### 5.2 Antarmuka web (rute Inertia)
+
+Semua rute di bawah **wajib login** kecuali yang tertulis lain (`FR-AUTH-03`; pengecualiannya `/login`, `/health`, dan `/setup` yang hanya aktif selama belum ada akun atau saat pemulihan). Rute yang mengubah state memakai metode POST/PUT/PATCH/DELETE dan token CSRF (`FR-AUTH-06`). Pada pengiriman form yang gagal validasi, server menjawab dengan kembali ke halaman dan pesan error per field (perilaku bawaan Inertia).
+
+| Metode | Path | Halaman / aksi | Catatan | Requirement |
+|---|---|---|---|---|
+| GET | `/login` | Form login | Tanpa login; menerima `next` (path relatif saja) | FR-AUTH-01, 07 |
+| POST | `/login` | Proses login | Rate limit 5 gagal/15 menit per IP, plus batas akun 20 gagal/jam | FR-AUTH-09 |
+| POST | `/logout` | Keluar | Menghapus sesi | NFR-SEC-02 |
+| GET | `/setup` | Layar buat akun | **Tanpa login**; hanya ada selama belum ada akun atau selama pemulihan `user:reset` berjalan; selain itu 404 | FR-AUTH-03, 10 |
+| POST | `/setup` | Buat akun (atau pulihkan) dengan kode setup | Rate limit 5 gagal/15 menit per IP; perbandingan hash berwaktu konstan; kode hangus setelah dipakai | FR-AUTH-10, 12 |
+| GET | `/` | Daftar lowongan | Query: `tab`, `page`, filter (termasuk filter level opsional dengan opsi "Tidak diketahui"), `sort` | FR-LIST-01–14 |
+| GET | `/jobs/{id}` | Detail lowongan | Menandai "sudah dilihat"; menampilkan `tahap_gagal`, alasan `tidak_dapat_dinilai`, badge "Notifikasi terlewat" beserta alasannya, dua tanggal acuan berlabel (`duration_reference_date`, `age_reference_date`) | FR-DETAIL-01–12, FR-LIST-14 |
+| POST | `/jobs/{id}/retry` | Coba lagi | Maks 3/hari; hanya `detail_gagal`/`analisis_gagal`; satu percobaan tambahan tanpa mereset `validation_failure_count` | FR-DETAIL-10, FR-COLLECT-19 |
+| POST | `/jobs/{id}/not-a-job` | Tandai "bukan lowongan" | Menambah pengecualian URL pada sumber | FR-COLLECT-04, FR-AI-18 |
+| GET | `/profile` | Halaman profil | | FR-PROFILE-01–13 |
+| PUT | `/profile` | Simpan profil | Peringatan sebelum simpan bila jadi tidak lengkap; hash profil-LLM dihitung di server | FR-PROFILE-06–08 |
+| POST / PUT / DELETE | `/profile/entries[/{id}]` | Tambah, ubah, hapus entri pengalaman/proyek | ID buram stabil | FR-PROFILE-02, 12 |
+| GET | `/settings` | Pengaturan (mengarah ke bagian pertama) | | FR-SETTINGS-02, 16 |
+| GET | `/settings/{bagian}` | Satu bagian pengaturan | `bagian` ∈ notifikasi, email, llm, daftar-acuan, penilaian, operasional, akun; field rahasia hanya berupa `terisi` | FR-SETTINGS-02, 13, 16 |
+| PUT | `/settings/{bagian}` | Simpan bagian (notifikasi, email, penilaian, operasional) | Divalidasi di server (rentang, relasi antarnilai, aturan alamat, plafon harian wajib 1–1000 dan cadangan ≤ plafon); konfirmasi password bila tujuan koneksi atau penerima berubah; bagian penilaian ditolak saat evaluasi berjalan | FR-SETTINGS-03–05, 13–14, FR-LLM-12, FR-NOTIF-18 |
+| DELETE | `/settings/{bagian}/{key}` | Kembalikan satu pengaturan ke default | Menghapus override dan menulis baris `setting_versions` baru; tidak ada tampilan riwayat | FR-SETTINGS-15 |
+| POST | `/settings/notifikasi/resume` | Tombol Lanjutkan (pause kualitas atau kanal) | Memeriksa syarat resume (grup dua run evaluasi lulus, atau email uji berhasil) | FR-AI-24, 27 |
+| POST | `/settings/email/test` | Kirim email uji | Membuat `SendTestEmailJob`; hasil lewat polling | FR-NOTIF-18 |
+| GET | `/settings/email/test-status` | Polling hasil email uji | JSON ringan | FR-NOTIF-18 |
+| POST / PUT / DELETE | `/settings/llm/profiles[/{id}]` | Tambah, ubah, hapus profil LLM | Hanya profil tidak aktif yang dapat dihapus; tujuan berubah → password + kunci diinput ulang; profil kandidat dikunci saat evaluasi; perubahan model/endpoint/kunci mereset `last_test_ok` ke "belum diuji" | FR-LLM-02–04, 12, FR-SETTINGS-13, FR-LLM-13 |
+| POST | `/settings/llm/profiles/{id}/test` | Tes koneksi | Membuat `TestLlmConnectionJob`; satu panggilan kecil untuk profil yang diuji, menyimpan `last_test_ok` + `last_test_at` | FR-LLM-13 |
+| GET | `/settings/llm/profiles/{id}/test-status` | Polling hasil Tes koneksi | JSON ringan | FR-LLM-13 |
+| PUT | `/settings/llm/slots` | Aktifkan profil per slot | Peringatan bila pasangan (`version_hash` + `structured_mode` tiap slot) belum lulus evaluasi; notifikasi lowongan mati sampai evaluasi ulang lulus | FR-LLM-11, FR-LLM-10 |
+| POST | `/settings/llm/evaluations` | Mulai evaluasi untuk pasangan profil | Dua langkah: pratinjau perkiraan panggilan dan biaya (termasuk peringatan biaya bila harga belum lengkap), lalu konfirmasi; ditolak bila fixtures belum lengkap atau lock evaluasi sedang dipegang (web/CLI) | FR-LLM-17, 18, FR-AI-29 |
+| GET | `/settings/llm/evaluations/{id}` | Progres dan hasil agregat | Menampilkan status grup dua tahap (termasuk tahap yang `skipped`), hold-out hanya agregat, pemakaian hold-out per `test_set_version` aktif, `fixtures_hash`; polling | FR-LLM-17, FR-AI-29, FR-AI-23 |
+| POST | `/settings/llm/evaluations/{id}/cancel` | Batalkan evaluasi | Pembatalan tidak mengembalikan pemakaian hold-out yang sudah tercatat | FR-LLM-17, FR-AI-23 |
+| PUT | `/settings/daftar-acuan/{kind}/draft` | Simpan draf daftar | Belum berlaku; kata kunci Program Pelatihan menyimpan `match_mode` | FR-SETTINGS-10, FR-JOB-05 |
+| GET | `/settings/daftar-acuan/{kind}/preview` | Pratinjau dampak | Jumlah lowongan yang diekstrak ulang dan perkiraan biaya | FR-SETTINGS-10 |
+| POST | `/settings/daftar-acuan/{kind}/apply` | Terapkan | Satu transaksi: tulis item, tambah baris `reference_list_versions` append-only, pindahkan `applied_version`/`applied_hash`; menjadwalkan `ApplyReferenceListJob`; tidak mematikan notifikasi lowongan | FR-SETTINGS-10, FR-AI-17 |
+| POST / GET | `/settings/daftar-acuan/import`, `/settings/daftar-acuan/{kind}/export` | Impor dan ekspor YAML | Parser aman, batas ukuran, validasi skema yang sama dengan form; impor menulis ke draf (berlaku setelah Terapkan) | FR-SETTINGS-11 |
+| PUT | `/settings/akun` | Ubah username dan password | Memerlukan password saat ini; semua sesi dihapus | FR-AUTH-11 |
+| GET | `/sources` | Daftar sumber | Filter status | FR-SOURCE-02, 09 |
+| POST | `/sources` | Tambah sumber | Status awal Belum dites | FR-SOURCE-01, 04 |
+| PUT | `/sources/{id}` | Ubah sumber | Ubah URL/host/selector → Belum dites | FR-SOURCE-14–15 |
+| DELETE | `/sources/{id}` | Hapus sumber | Konfirmasi di UI | FR-SOURCE-16 |
+| POST | `/sources/{id}/status` | Aktifkan / nonaktifkan | Aktivasi pertama memicu backfill tanpa notifikasi | FR-SOURCE-03, 10, FR-COLLECT-13 |
+| POST | `/sources/{id}/test` | Mulai Tes sumber | Membuat job `TestSourceJob` di antrean collector; jawaban cepat berisi ID tes, atau penolakan "sumber sedang di-crawl; coba lagi setelah selesai" tanpa menunggu antrean | FR-SOURCE-05, 07, FR-COLLECT-14 |
+| GET | `/sources/{id}/test-status` | Polling hasil tes | JSON ringan; dipanggil berkala saat loading | FR-SOURCE-12, FR-COLLECT-14 |
+| POST | `/sources/{id}/run` | Jalankan sekarang | Hanya sumber Aktif; dibatasi backlog guard | FR-SOURCE-17, FR-COLLECT-18 |
+| DELETE | `/sources/{id}/exclusions/{eid}` | Batalkan pengecualian URL | | FR-COLLECT-04 |
+| GET | `/health` | Pemeriksaan kesehatan | **Tanpa login**; hanya `ok`/`gagal`, tanpa data; dipakai healthcheck container | NFR-OPS-09 |
+
+**Daftar acuan.** Dikelola lewat bagian Daftar acuan (`FR-SETTINGS-10`, `11`); hanya paket preset per negara/bidang yang ditunda.
+
+**Kontrak data ke halaman.** Controller tidak pernah mengirim model Eloquent utuh. Setiap halaman memakai resource/DTO dengan daftar field eksplisit, sehingga kolom internal (hash, kunci, payload mentah) tidak bocor ke browser (`NFR-SEC-17`). Field rahasia dikirim sebagai penanda `terisi`; nilainya tidak pernah meninggalkan server. Isi lowongan dan hasil LLM dikirim sebagai teks dan dirender sebagai teks biasa; `dangerouslySetInnerHTML` dilarang untuk konten lowongan (`NFR-SEC-16`).
+
+**Status latar belakang.** Halaman tidak memakai WebSocket. Tes sumber memakai polling `test-status` (interval beberapa detik, berhenti saat selesai atau 180 detik). Tes koneksi LLM, email uji, dan evaluasi memakai pola polling yang sama (evaluasi berhenti saat selesai atau dibatalkan). Status lain (banner, state pipeline) segar saat halaman dimuat ulang.
+
+**Parameter daftar.** `tab=rekomendasi|semua`; `page` (25/halaman, `NFR-UX-05`); filter sesuai `FR-LIST-04–06` termasuk filter level opsional (opsi "Tidak diketahui") dan kondisi khusus "Notifikasi terlewat" di tab Semua tanpa filter baru; urutan default skor tertinggi lalu `first_seen`. Seluruh filter dan urutan dilakukan di server (query berindeks).
+
+### 5.3 Antarmuka ke situs karier (keluar)
+
+| Aspek | Aturan | Requirement |
+|---|---|---|
+| Metode | Hanya GET; tanpa login, tanpa melewati proteksi akses | NFR-COMP-01 |
+| robots.txt | Diambil dan dicache 24 jam per host; 404 = boleh; 5xx/timeout = tidak boleh; berlaku juga untuk render | NFR-COMP-02, 03 |
+| Agen pengguna | Jujur, menyebut nama proyek | NFR-COMP-02 |
+| Kesopanan | Maks 2 sumber paralel; jeda ≥1,5 detik per domain | FR-COLLECT-08 |
+| Batas | Timeout 20 dtk (fetch) / 180 dtk (render); batas ukuran respons; satu retry jaringan | FR-COLLECT-05–07 |
+| Anti-SSRF | Skema `http/https` saja; alamat tujuan diperiksa **di setiap lompatan redirect**; nama host di-resolve lalu IP yang ditolak (loopback, privat, link-local, metadata cloud) diblokir | NFR-SEC-15 |
+| Keluaran | Teks bersih + hash konten, bukan HTML mentah | FR-COLLECT-05 |
+
+### 5.4 Antarmuka ke penyedia LLM (keluar)
+
+Adapter `App\Llm` menyembunyikan dua gaya endpoint dari sisa sistem (§3.8). **Detail di tabel ini adalah rancangan; verifikasi terhadap dokumentasi penyedia saat implementasi M3, dan `llm:check` menguji kemampuan yang dibutuhkan** (`FR-LLM-13`).
+
+| Aspek | OpenAI-compatible | Anthropic-compatible |
+|---|---|---|
+| Endpoint | `POST {base_url}/chat/completions` | `POST {base_url}/v1/messages` |
+| Autentikasi | Header `Authorization: Bearer <key>` | Header kunci API + header versi API |
+| Keluaran terstruktur | Mode skema JSON (`response_format`) bila `structured_mode` mengizinkan; selain itu JSON diminta lewat instruksi | Pemanggilan alat (tool use) dengan skema masukan = skema keluaran; selain itu lewat instruksi |
+| Penghitungan token | Dibaca dari bidang `usage` (token masukan, keluaran, dan bila ada token cache) | Dibaca dari bidang `usage` (termasuk token cache baca/tulis bila ada) |
+| Cache prompt | Otomatis di sisi penyedia bila ada; awalan stabil (profil) | Penanda cache eksplisit pada blok awalan bila `prompt_cache=auto` |
+| Persyaratan wajib | Keluaran terstruktur **dan** laporan token | Sama |
+
+Aturan umum:
+
+- Base URL wajib `https` (alamat privat/loopback hanya bila `ALLOW_LOCAL_ENDPOINTS` aktif); kunci dari penyimpanan terenkripsi profil aktif (`FR-LLM-03–05`).
+- Harga model opsional per profil, tetapi **penghitungan biaya dan batas biaya aktif hanya bila kedua slot punya harga lengkap**. Bila salah satu slot belum lengkap (mode token): slot tanpa harga tidak dihitung biayanya, token tetap dicatat, ambang biaya nonaktif, kuota efektif = plafon 100, dan banner permanen menyebut slot yang belum berharga (`FR-LLM-09`, `NFR-COST-06`).
+- `structured_mode` (`auto`/`native`/`prompt_only`) diuji `llm:check`/Tes koneksi per profil; mengubahnya tidak mengubah `version_hash` tetapi menandai evaluasi usang dan mematikan notifikasi lowongan sampai evaluasi ulang lulus (`FR-LLM-06`, `FR-LLM-10`).
+- Pemetaan error di §5.9. Isi permintaan/jawaban tidak dicatat (`FR-LLM-15`).
+- Hasil selalu divalidasi ulang oleh backend terhadap skema §5.7, apa pun mode yang dipakai (`FR-LLM-06`).
+
+### 5.5 Antarmuka ke penyedia email (keluar)
+
+Pengiriman memakai mailer Laravel; **SMTP adalah satu-satunya transport email di MVP** dan diuji sebagai transport acuan; transport lain ditunda. Penyedia dipilih pemilik lewat bagian Email (`FR-NOTIF-01`, `FR-NOTIF-18`). Spesifikasi tidak terikat satu vendor.
+
+| Aspek | Rancangan | Requirement |
+|---|---|---|
+| Transport | Host, port (25, 465, 587, atau 2525), enkripsi TLS, nama pengguna dan kata sandi dari pengaturan Email; kredensial di `secrets`; alamat pengirim dan penerima dari pengaturan (bukan data profil) | FR-NOTIF-18, FR-SETTINGS-13, NFR-SEC-05 |
+| Format | **Plain text** tanpa bagian HTML; subject dari template tetap (karakter kontrol dan baris baru dari teks lowongan dibuang); sistem tidak meminta pelacakan open/click | FR-NOTIF-05, 13, BR-18 |
+| Panjang | Individual: satu email per lowongan. Digest: satu email (top N default 10, rentang 1–50, "dan X lainnya"), tanpa pemecahan | FR-NOTIF-06 |
+| Isi | Posisi, perusahaan, lokasi, sistem kerja, jenis lowongan, skor, ringkasan singkat (satu kalimat dari kalimat pertama `reasoning`, maks 200 karakter, diturunkan backend), confidence singkat, deadline, label "Level tidak diketahui"/"Jenis tidak diketahui" bila berlaku; tanpa URL dari LLM | FR-NOTIF-05, FR-AI-20, BR-18 |
+| Tautan | Individual: satu tautan ke URL lowongan asli yang tersimpan. Digest dan operasional: tautan ke aplikasi (`APP_URL`) tanpa token | FR-NOTIF-03, 13, FR-AUTH-04 |
+| Retry | Timeout, koneksi gagal, atau balasan sementara 4xx (421, 450, 451, 452) → retry hingga 5× dengan backoff lalu ditunda selama masih kandidat; autentikasi gagal/akses ditolak (530, 534, 535, 538) → jeda kanal + alert banner web dan log tanpa retry; penolakan permanen 5xx lain (550, 551, 552, 553, 554, dan 5xx lain di luar daftar autentikasi) → tandai gagal + alert tanpa jeda kanal | FR-NOTIF-14 |
+| Run & jendela | Satu run = satu eksekusi `SendOutboxJob` (tiap menit): maksimal 10 email individual per run (default 10, pengaturan tingkat M), skor tertinggi dulu; jendela kirim = `min(penutupan jendela kandidat, eligible + 24 jam)`; kandidat yang tidak terkirim sampai jendela berakhir dicatat "terlewat" (`missed_at`/`missed_reason`) | FR-NOTIF-08, 09 |
+| Dedupe | UQ non-null `dedupe_key`: `job:{id}:individual:first`, `job:{id}:individual:upgrade`, `digest:{tanggal_WIB}`, `operational:{episode_key}`; `window_id` informasional | FR-NOTIF-14, 15 |
+| Plafon | `notify.daily_cap` **wajib** (default 100, rentang 1–1000, tidak dapat dikosongkan) dan cadangan operasional `notify.operational_reserve` (default 10, ≤ plafon); dihitung per hari WIB; digest dan pesan operasional memakai cadangan | FR-NOTIF-17 |
+| Status operasional | Turunan: aktif otomatis bila kanal email terkonfigurasi dan tidak dijeda; ditampilkan di UI, bukan toggle manual | FR-SETTINGS-09 |
+| Arah | Satu arah. Tidak ada webhook, balasan yang diproses, atau laporan bounce masuk; `sent` berarti diterima penyedia; `sending` >5 menit → `unknown` + alert | FR-NOTIF-01, 14 |
+| Alamat tujuan | Host SMTP diperiksa dengan aturan alamat yang sama dengan LLM (§6.8); `ALLOW_LOCAL_ENDPOINTS` mengizinkan relay lokal | NFR-SEC-15, 18 |
+
+Tautan ke aplikasi di digest dan pesan operasional memuat `APP_URL` (dari environment); membuka tautan tanpa sesi diarahkan ke Login lalu kembali ke tujuan (`FR-AUTH-04`).
+
+### 5.6 Antarmuka lain (keluar)
+
+| Layanan | Kegunaan | Catatan |
+|---|---|---|
+| Penyimpanan S3-compatible | Unggah backup terenkripsi | Kunci akses di environment; kredensial hanya untuk tulis/daftar/hapus pada bucket backup (`NFR-OPS-08`) |
+| GHCR | Tarik image app dan Caddy | Token baca hanya bila repositori privat; image publik tidak butuh |
+| GitHub Actions | CI: tes, build, push image | Rahasia CI terpisah dari rahasia produksi |
+| ACME (Let's Encrypt) | Sertifikat HTTPS otomatis oleh Caddy | Butuh domain yang mengarah ke VPS; **domain diurus pemilik** |
+
+### 5.7 Skema keluaran LLM
+
+Skema dituliskan di berkas prompt (bagian kode) dan divalidasi di backend. Nama field bersifat rancangan; yang mengikat adalah isinya. Seluruh teks bebas dari LLM diperlakukan sebagai plain text dan URL di dalamnya dibuang (`BR-18`).
+
+**Ekstraksi (slot `extraction`)** — tidak menerima profil (`NFR-SEC-07`):
+
+| Field | Isi | Catatan |
+|---|---|---|
+| `bukan_lowongan` | boolean | Bila benar, lowongan ditandai dan masuk pengecualian (FR-AI-18) |
+| `judul`, `perusahaan`, `lokasi_teks`, `sistem_kerja`, `tipe_kerja` | teks/enum, boleh `tidak_diketahui` | Nilai tidak ada → `tidak_diketahui`, bukan dikarang. `tipe_kerja` memakai enum FR-JOB-02 (termasuk `program_pelatihan`); prompt memuat definisi dan contoh jangkar (MT, MDP, ODP, GTP) serta hard negative ("Sales Trainee") |
+| `fields` | satu atau lebih kode dari daftar acuan bidang (array; `FR-JOB-17`) | Netral bidang; nilai "Tidak jelas" selalu tersedia |
+| `wilayah` | kode dari daftar acuan wilayah, bila ada | FR-SETTINGS-10 |
+| `level` | enum `entry`/`junior`/`mid`/`senior`/`tidak_diketahui` | Label UI: Entry, Junior, Mid, Senior, Tidak diketahui (`FR-JOB-02`) |
+| `deadline` | tanggal atau kosong | Untuk kedaluwarsa (FR-COLLECT-10) |
+| `published_at` | tanggal publikasi atau kosong | Menjadi `jobs_posting.published_at`; dasar `age_reference_date` (`FR-AI-28`) |
+| `salary_text` | teks rentang gaji atau kosong | `FR-JOB-01` |
+| `persyaratan[]` | daftar objek: `id`, `teks`, `jenis` (gerbang / skill / pengalaman / lainnya), `wajib`, `is_ambiguous`, `scope` (`umum`/`spesifik`), dan field gerbang (batas umur, jenjang, jurusan, IPK, tahun lulus, status studi, sertifikasi) beserta `gate_strictness` (`tegas`/`lunak`) bila relevan | Satu baris per persyaratan (E24). `is_ambiguous`, `scope`, dan `gate_strictness` **hanya** dikeluarkan tahap ekstraksi karena coverage dihitung sebelum analisis (`FR-AI-03`). `qualifications` di `jobs_posting` diambil dari array `persyaratan[].teks` |
+
+**Analisis (slot `analysis`)** — menerima profil minim dan hasil ekstraksi:
+
+| Field | Isi | Catatan |
+|---|---|---|
+| `persyaratan_hasil[]` | per persyaratan: `id`, `status` (terpenuhi / sebagian / tidak / tidak_ditemukan), `bukti_ids[]` (ID entri profil), `kutipan` | Hanya status dan bukti per requirement; **tanpa** `is_ambiguous` (sudah dari ekstraksi). Kutipan gerbang wajib valid 100% (NFR-AI-05) |
+| `nilai_peran` | salah satu dari 1, 0,5, 0 (nilai lain ditolak validasi) | Masuk rumus skor: `25×peran + 75×Σwᵢsᵢ/Σwᵢ`; **bukan** requirement |
+| `reasoning` | teks pendek | Wajib ada (NFR-AI-05). Alasan email = kalimat pertama `reasoning` dipotong backend maksimal 200 karakter (`FR-AI-20`) |
+| `skill_gap[]` | daftar skill yang belum dimiliki | Untuk halaman detail |
+
+Backend menentukan jenis dari kata kunci judul (kata kunci Program Pelatihan dari daftar acuan dengan `match_mode` tersimpan — `phrase_ci` atau `abbrev_upper`; yang cocok menang atas `tipe_kerja` dari LLM) dan menghitung sisanya: requirement gerbang dievaluasi untuk eligibility tetapi dikeluarkan dari skor, coverage, dan syarat minimal 2 requirement; soft skill digabung sebagai kategori `lainnya` berbobot 1 (3 bila wajib); `tidak_dapat_dinilai` memakai satu alasan dengan prioritas `teks_pendek` → `tanpa_requirement` → `requirement_kurang` → `coverage_rendah` — `teks_pendek` (teks bersih <300 karakter) diperiksa **sebelum ekstraksi** tanpa panggilan LLM dan pipeline berhenti; skor akhir, cap peran, kategori, confidence, gerbang keras, umur (`age_reference_date`), durasi/total pengalaman (`duration_reference_date`) (`BR-02`, `BR-25`, `FR-AI-03–06`, `FR-AI-28`). Hasil yang gagal skema atau validasi kutipan dihitung sebagai kegagalan validasi per tahap; setelah 3 run gagal, lowongan menjadi `analisis_gagal` dengan `tahap_gagal` `ekstraksi` atau `analisis` (`FR-COLLECT-15`).
+
+### 5.8 Antarmuka CLI
+
+Semua perintah dijalankan lewat `docker compose run --rm <service> php artisan <perintah>` (atau `exec` pada container yang sedang jalan). Perintah berjalan di image app yang sama dengan web.
+
+| Perintah | Fungsi | Dipakai oleh |
+|---|---|---|
+| `llm:check [--slot=…] [--profile=…]` | Uji koneksi, kunci, model, dukungan keluaran terstruktur, laporan token; satu panggilan kecil per profil yang diuji. Tanpa argumen menguji setiap profil yang dipakai slot aktif sekali (profil yang sama di kedua slot cukup sekali); `--slot`/`--profile` mempersempit target; hasil + waktu tes disimpan per profil | FR-LLM-13, UC-21 |
+| `notify:check` | Kirim satu email uji ke alamat penerima dan laporkan hasilnya | FR-NOTIF-18 |
+| `eval:run [--extraction=…] [--analysis=…] [--reveal] [--debug-dump]` | Jalankan evaluasi untuk pasangan profil (default: pasangan aktif); tanpa flag berperilaku sama dengan gate web: dua run berurutan otomatis dalam satu grup termasuk uji injeksi dan stabilitas, tidak ada mode tambahan. `eval:run` memakai lock evaluasi eksklusif yang sama dengan web (menolak bila evaluasi web `queued`/`running`). `--reveal` hanya untuk membuka hold-out sesuai aturan (atomik, mengganti dari cadangan, menaikkan `test_set_version`, audit; menolak bila cadangan kosong); `--debug-dump` hanya untuk kasus kalibrasi; keduanya hanya ada di CLI | FR-AI-23–25, 29, FR-LLM-17 |
+| `source:test <id>` | Tes sumber dari terminal tanpa menyimpan lowongan; job di antrean collector dengan aturan kunci dan paralelisme yang sama; ditolak bila sumber sedang di-crawl | FR-SOURCE-05, 07, FR-COLLECT-14 |
+| `crawl:run [<id>]` | Jalankan crawl untuk satu sumber atau semua sumber Aktif | FR-SOURCE-17 |
+| `queue:work` / `schedule:work` / `collector:work` | Proses antrean dan penjadwal (dijalankan Supervisor di container) | §3.4 |
+| `backup:run` | Dump → enkripsi age → unggah ke S3; dipanggil cron host | NFR-OPS-08 |
+| `user:reset` | Menghapus semua sesi, menonaktifkan login, dan menerbitkan kode setup baru ke keluaran perintah; login aktif kembali setelah kode dipakai di `/setup` | FR-AUTH-12 |
+
+Kode keluar: 0 sukses, bukan 0 gagal; keluaran manusiawi ke stdout, tanpa rahasia. `eval:run` mencatat hasil dan versi tervalidasi ke database (§4.3 `evaluation_runs`, `validated_versions`; `fixtures_hash` dicatat pada run berikutnya) dan hanya CLI yang boleh menulis fixtures. Evaluasi juga dapat dijalankan dari web (§3.14); CLI memakai lock yang sama, dan tetap menjadi satu-satunya jalur untuk `--reveal` dan `--debug-dump`.
+
+### 5.9 Pemetaan error penyedia dan layanan
+
+| Kondisi | Kelas internal | Tindakan | Requirement |
+|---|---|---|---|
+| LLM timeout, 5xx, 429 | `ProviderTransient` | Retry 3× (1s/5s/15s), lalu antre ulang +15 menit; circuit breaker 15 menit; bukan attempt validasi | FR-AI-26 |
+| LLM 401/402/403 | `ProviderAuth` | Set `llm_halted`, tanpa retry; banner + satu pesan operasional | FR-LLM-14 |
+| LLM 400 | `InvalidRequest` | Dicatat sebagai kesalahan konfigurasi; tidak di-retry | FR-LLM-12 |
+| Keluaran gagal skema/kutipan | `InvalidOutput` | Dihitung kegagalan validasi tahap berjalan; setelah 3 run → `analisis_gagal` dengan `tahap_gagal` `ekstraksi` atau `analisis` | FR-COLLECT-15 |
+| Email: timeout, koneksi gagal, balasan sementara 4xx (421, 450, 451, 452) | — | Retry hingga 5× dengan backoff; lalu ditunda ke siklus berikutnya selama masih kandidat | FR-NOTIF-14 |
+| Email: autentikasi gagal atau akses ditolak (530, 534, 535, 538) | — | Kanal dijeda + alert di banner web dan log tanpa retry (kanal itu sendiri tidak dapat dipakai) | FR-NOTIF-14, 15 |
+| Email: penolakan permanen 5xx lain (550, 551, 552, 553, 554, dan kode 5xx di luar daftar autentikasi) | — | Pesan ditandai gagal + alert tanpa jeda kanal | FR-NOTIF-14 |
+| Render: sandbox penuh tidak tersedia di produksi | — | Jalur render dinonaktifkan seluruhnya; hanya fetch statis. Sumber yang memerlukan render ditandai `butuh_render` dan gagal dengan alasan butuh render; teks statis <300 karakter dari sumber lain → `tidak_dapat_dinilai` alasan `teks_pendek` tanpa LLM | NFR-SEC-16, FR-COLLECT-05, FR-AI-06 |
+| Situs karier 403 / 4xx lain di luar aturan | — | Hitung kegagalan sumber; 2 gagal berturut-turut → Bermasalah. 429/408/timeout = error sementara, 4 siklus → Bermasalah | FR-COLLECT-12 |
+| Situs karier timeout / 5xx | — | Error sementara; 4 siklus → Bermasalah | FR-COLLECT-12 |
+
+### 5.10 Kontrak internal
+
+| Antarmuka | Penanda tangan | Dipakai oleh | Catatan |
+|---|---|---|---|
+| `PageFetcher::fetch(url, opts): FetchResult` | URL, opsi (timeout, batas ukuran) → status, teks, header, URL akhir | `Collection` | Pemeriksaan anti-SSRF di tiap lompatan |
+| `PageRenderer::render(url, opts): RenderResult` | Sama, dengan browser | `Collection` | Hanya tersedia bila sandbox penuh aktif; tanpa itu jalur render dinonaktifkan. Bisa diganti implementasi lain tanpa ubah pemanggil |
+| `RobotsPolicy::allows(url): bool` | | `PageFetcher`, `PageRenderer` | Cache 24 jam |
+| `LlmClient::complete(LlmRequest): LlmResponse` | Lihat §3.8 | `Extraction`, `Analysis` | Dua adapter; mencatat `profile_id`/`evaluation_run_id` |
+| `Notifier::send(Message): SendResult` | Pesan plain text (subject, isi, satu tautan) | `Notification` | Implementasi email (mailer Laravel; SMTP satu-satunya transport MVP) |
+| `NotificationRules::eligible(job, now): Decision` | Termasuk jendela kirim `min(penutupan jendela kandidat, eligible + 24 jam)` dan ambang `max(threshold, 80)` bila `job_type` atau `level` `tidak_diketahui` (diterapkan sekali) | `Notification`, `Analysis` | Murni, di `App\Core` |
+| `ReferenceConfig` | `target_fields` (profil) + `related_codes` + versi/hash daftar bidang aktif | `Core\Prefilter`, `Core\Gates`, `Reference` | Relasi bidang tidak di-hardcode; hasil dapat direproduksi (`FR-AI-15`, `FR-SETTINGS-10`) |
+| `FixtureStatus::inspect(path): FixtureReport` | Memeriksa 40+10+10 fixtures, komposisi minimal, dan kelengkapan label | `Evaluation`, `Web` | Read-only; dipakai pratinjau evaluasi dan UI (`FR-LLM-18`) |
+| `EvaluationLock::acquire(holder)/heartbeat()/release()` | Satu baris `evaluation_lock`, heartbeat 30 dtk, TTL 5 mnt | `Evaluation` (web dan CLI) | Eksklusif bersama; `LockSweeperJob` membersihkan yang kedaluwarsa |
+| Kontrak job | Setiap job menerima ID (bukan objek), idempoten, tahan eksekusi ganda | Antrean | Kunci unik di tabel hasil mencegah dobel |
+| `SecretWriter::put/forget/exists`, `SecretReader::reveal` | Kunci pengaturan, nilai | `Settings`, `Llm`, `Notification` | `reveal` hanya terdaftar di proses worker dan perintah CLI, tidak pernah di web (§6.8) |
+| `SettingsSnapshot::forJob()` | — → nilai efektif tidak berubah | Semua modul | Satu snapshot per pekerjaan dan request (§3.13) |
+
+---
+
+## 6. Security design
+
+### 6.1 Konteks dan model ancaman
+
+Sistem dipakai satu orang, tetapi **terbuka ke internet** (HTTPS publik, `NFR-OPS-02`) dan **membaca konten dari pihak luar** (situs karier, teks lowongan). Itu menentukan ancaman utama.
+
+| Aset | Mengapa penting |
+|---|---|
+| Data profil (pendidikan, pengalaman, preferensi, tahun lahir, domisili) | Data pribadi pemilik |
+| Kunci API LLM, kredensial SMTP, kredensial S3, kunci backup, `APP_KEY` | Penyalahgunaan = biaya atau kebocoran; `APP_KEY` membuka semua rahasia di database |
+| Pengaturan (tujuan koneksi, aturan penilaian) | Penyerang yang mengubahnya dapat mengalihkan data dan rahasia atau merusak kualitas penilaian |
+| Akses ke akun web | Menampilkan profil dan mengubah konfigurasi |
+| Server (VPS) dan jaringan internalnya | Titik masuk ke semua aset di atas |
+| Integritas hasil penilaian | Pemilik bergantung padanya untuk memutuskan melamar |
+
+| Ancaman | Contoh | Pengendali utama |
+|---|---|---|
+| Tebak password / pengambilalihan sesi | Brute force login; pencurian cookie | Rate limit, hash kuat, cookie aman, HTTPS (§6.2) |
+| CSRF / open redirect | Form palsu; `next` ke situs lain | Token CSRF, cek Origin, `next` hanya path relatif (§6.3) |
+| XSS lewat konten lowongan | Lowongan berisi skrip atau HTML | Render teks biasa, CSP, DTO (§6.3, §6.5) |
+| SSRF | URL sumber atau redirect mengarah ke jaringan internal / metadata cloud | Pemeriksaan alamat per lompatan + resolusi DNS (§6.6) |
+| Prompt injection | Teks lowongan memerintah model | Kontrol §6.7 |
+| Kebocoran data ke penyedia LLM | Profil lengkap terkirim | Payload minim (§6.4) |
+| Kebocoran rahasia | Kunci di repo, image, atau log | §6.8 |
+| Akun web dibobol lalu tujuan koneksi diganti | Base URL LLM atau host SMTP diarahkan ke server penyerang atau alamat internal | Konfirmasi password, input ulang rahasia, aturan alamat + `ALLOW_LOCAL_ENDPOINTS` (§6.8) |
+| Pengambilalihan akun saat setup | Pihak lain membuat akun lebih dulu di server baru | Kode setup di log; layar tertutup setelah akun ada (§6.2) |
+| Rahasia terbaca dari database | Dump atau akses ke tabel `secrets` | Enkripsi `APP_KEY`, write-only, pengguna database collector terbatas (§6.8) |
+| Eksploitasi browser headless | Halaman jahat menyerang Chrome di collector | Sandbox, tanpa unduhan, batas waktu (§6.6) |
+| Akses langsung ke database | Port MySQL terbuka | Hanya jaringan internal Docker (§7.4) |
+| Rantai pasok | Paket berbahaya, image diubah | §6.10 |
+| Kehilangan data | Disk rusak, salah migrasi | Backup terenkripsi (§7.7) |
+
+**Di luar cakupan MVP:** serangan fisik ke VPS, kompromi akun penyedia cloud/GitHub pemilik (hanya disarankan memakai 2FA), serangan DDoS volumetrik.
+
+### 6.2 Autentikasi
+
+| Aspek | Rancangan | Requirement |
+|---|---|---|
+| Akun | Satu akun di tabel `users`; tidak ada pendaftaran, reset lewat email, atau peran. Dibuat sekali di layar `/setup` dengan kode setup | FR-AUTH-01, 02, 10 |
+| Kode setup | Saat start tanpa akun, aplikasi membuat kode acak 128 bit, mencetaknya sekali ke log container (`docker compose logs web`), dan hanya menyimpan hash-nya di `setup_codes`; start berikutnya menerbitkan kode baru dan membatalkan yang lama. `/setup` aktif hanya selama belum ada akun (atau selama pemulihan berlangsung), dibatasi lajunya 5 gagal per 15 menit per IP, dan membandingkan hash dengan waktu konstan. Kode hangus saat dipakai. Ini satu-satunya rahasia yang boleh tercetak di log | FR-AUTH-10, NFR-SEC-10 |
+| Password | Hash argon2id di `users.password_hash`; minimal 12 karakter; tidak pernah plaintext atau di log | FR-AUTH-08, NFR-SEC-01 |
+| Sesi | Disimpan di database; berlaku 30 hari sliding (43.200 menit); logout menghapus sesi | FR-AUTH-05, NFR-SEC-02 |
+| Perubahan kredensial | Mengubah username atau password di bagian Akun (butuh password saat ini) menghapus semua sesi | FR-AUTH-11, NFR-SEC-02 |
+| Cookie | `HttpOnly`, `Secure`, `SameSite=Lax`; nama dan nilai tidak memuat data pengguna | FR-AUTH-05 |
+| Rate limit login | Maks 5 percobaan gagal per 15 menit **per IP**, ditambah batas gagal tingkat akun (default 20 per jam) yang memperlambat percobaan berikutnya; jawaban sama untuk akun salah dan password salah | FR-AUTH-09, NFR-SEC-04 |
+| Konfirmasi password | Aksi sensitif (mengganti tujuan koneksi, penerima notifikasi, mengubah password) meminta password saat ini; kesalahan dihitung pada pembatas terpisah (5 per 15 menit per IP) | FR-SETTINGS-13 |
+| Notifikasi dan link | Tautan ke aplikasi di digest dan pesan operasional tidak mengandung token; membuka link tetap butuh login. Email individual tidak menautkan ke aplikasi | FR-AUTH-04 |
+| Opsi tambahan | Akses lewat Tailscale dapat menutup port publik (opsional). Autentikasi dua faktor ditunda (§1.4), tetapi prioritasnya naik karena pengaturan sekarang lewat web | NFR-OPS-02, SRS §3.5.2 |
+
+**Cara memulihkan akses.** Pemilik menjalankan `user:reset` di server: perintah menghapus semua sesi, menonaktifkan login (`users.login_enabled` salah) agar password lama tidak berlaku, dan menerbitkan kode setup baru ke keluaran perintah. Pemilik membuka `/setup`, memasukkan kode, dan menetapkan username dan password baru, sehingga login aktif kembali. Tidak ada jalur pemulihan lewat web tanpa akses server (`FR-AUTH-12`).
+
+### 6.3 Otorisasi dan perlindungan permintaan
+
+- **Semua rute di belakang autentikasi** kecuali `/login`, `/health`, dan `/setup` (hanya selama belum ada akun atau saat pemulihan; `FR-AUTH-03`, `10`). Tidak ada peran; satu akun berarti satu tingkat akses. `/health` hanya mengembalikan status, tanpa data apa pun.
+- **Default tertutup.** Rute baru berada di grup middleware autentikasi; tes otomatis memeriksa bahwa semua rute terdaftar selain pengecualian di atas menolak permintaan tanpa sesi (§8.5).
+- **CSRF.** Semua permintaan yang mengubah state memakai token CSRF dan pemeriksaan Origin/Referer (`FR-AUTH-06`, `NFR-SEC-11`).
+- **Redirect.** `next` hanya diterima bila berupa path relatif satu-origin; selain itu diabaikan (`FR-AUTH-07`, `NFR-SEC-12`).
+- **Header keamanan** (diset oleh Caddy dan/atau Laravel):
+  - `Strict-Transport-Security` (HSTS) setelah HTTPS stabil;
+  - `Content-Security-Policy` ketat: skrip hanya dari origin sendiri dengan nonce, tanpa `unsafe-inline` untuk skrip, `frame-ancestors 'none'`;
+  - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` atau `same-origin`, dan pembatasan fitur browser lewat `Permissions-Policy`.
+- **Validasi input** di server untuk semua form (jenis, panjang, rentang); input tidak dipercaya meski datang dari pemilik.
+- **Kebocoran data ke browser.** Controller memakai resource/DTO dengan field eksplisit; model Eloquent utuh tidak pernah dikirim ke halaman (`NFR-SEC-17`).
+
+### 6.4 Perlindungan data
+
+| Hal | Rancangan | Requirement |
+|---|---|---|
+| Data yang tidak dikumpulkan | Nama lengkap, alamat rumah, nomor telepon, dan sejenisnya tidak pernah diinput | NFR-SEC-05 |
+| Data seperlunya | Tahun lahir dan wilayah domisili saja; dipakai backend, **tidak** dikirim ke LLM. Alamat penerima email adalah pengaturan bagian Email, bukan data profil, dan tidak dikirim ke LLM | NFR-SEC-05, NFR-SEC-06, NFR-SEC-07, BR-02 |
+| Payload LLM | Ekstraksi tidak menerima profil. Analisis hanya menerima field minim (skill, ringkasan pengalaman/proyek berID buram, pendidikan, sertifikasi) | NFR-SEC-07, BR-25 |
+| Di perjalanan | HTTPS di semua sambungan keluar dan masuk; Caddy mengatur sertifikat | NFR-SEC-03, FR-LLM-04 |
+| Diam (at rest) | Backup dienkripsi age sebelum keluar dari VPS; database tidak berada di port publik. Rahasia aplikasi dienkripsi dengan `APP_KEY` di tabel `secrets` (§6.8). Enkripsi disk VPS bergantung pada penyedia (disarankan, bukan syarat) | NFR-OPS-08 |
+| Log | JSON tanpa isi profil, deskripsi lowongan, permintaan/jawaban LLM; hanya token, biaya, dan metadata; tanpa rahasia (satu-satunya pengecualian: kode setup sampai akun pertama dibuat); retensi 30 hari | NFR-SEC-10, FR-LLM-15 |
+| Retensi | Lowongan kedaluwarsa dipurge 6 bulan kemudian beserta data turunannya (ekstraksi, analisis, rincian, outbox terkait); snapshot profil per versi tidak dipurge | NFR-SEC-14 |
+| Penyedia LLM | Pemilik wajib memilih penyedia yang tidak memakai data untuk pelatihan; ini tanggung jawab pemilik dan dijelaskan di dokumentasi | NFR-SEC-13 |
+| Penyedia email | Isi email (judul lowongan, perusahaan, skor) tersimpan di penyedia sesuai kebijakannya; isi dijaga minim (plain text, tanpa token, tanpa pelacakan yang diminta sistem; pengaturan pelacakan di sisi penyedia adalah prasyarat pemilik) | NFR-SEC-13, AS-09 |
+
+### 6.5 Konten tidak tepercaya di antarmuka
+
+Isi lowongan berasal dari internet dan **dianggap berbahaya** (`NFR-SEC-16`):
+
+1. Disimpan sebagai teks bersih (bukan HTML mentah) pada tahap pengambilan.
+2. Dikirim ke browser sebagai string dan dirender React sebagai teks biasa; `dangerouslySetInnerHTML` dilarang untuk konten lowongan dan dicek oleh aturan lint (§8.4).
+3. Link di hasil LLM dibuang; satu-satunya link yang bisa diklik ke luar adalah URL lowongan asli yang tersimpan, dibuka dengan `rel="noopener noreferrer"`.
+4. CSP membatasi dampak bila ada celah di poin 1–3.
+5. Email berupa plain text tanpa bagian HTML dan subject dari template tetap (karakter kontrol dan baris baru dibuang), jadi tidak ada markup atau header yang bisa disuntikkan (`FR-NOTIF-05`, `FR-NOTIF-13`).
+
+### 6.6 Keamanan collector
+
+| Kontrol | Rancangan | Requirement |
+|---|---|---|
+| **Anti-SSRF** | Hanya `http/https`. Nama host di-resolve dan **setiap alamat IP hasilnya diperiksa**; loopback, privat, link-local, metadata cloud, dan alamat khusus lain ditolak. Pemeriksaan diulang **di setiap lompatan redirect** dan pada permintaan sub-resource browser. Dipakai juga untuk Tes sumber | NFR-SEC-15 |
+| Pengikatan IP | Setelah resolusi, sambungan memakai IP yang sudah diperiksa (mencegah DNS rebinding) | NFR-SEC-15 |
+| Tujuan koneksi dari pengaturan | Alamat LLM (https) dan host SMTP diperiksa pada setiap koneksi (resolusi DNS dan IP pinning); alamat privat, loopback, link-local, dan metadata cloud ditolak kecuali `ALLOW_LOCAL_ENDPOINTS`; port SMTP hanya 25, 465, 587, 2525 | NFR-SEC-15, 18 |
+| Batas respons | Batas ukuran, jumlah redirect, dan waktu per permintaan | FR-COLLECT-05–07 |
+| Robots dan kepatuhan | robots.txt dihormati, tanpa melewati autentikasi atau proteksi akses | NFR-COMP-01–03 |
+| Browser headless | **Tanpa sandbox penuh, render tidak pernah dijalankan**; bila sandbox penuh tidak tersedia di produksi, jalur render dinonaktifkan seluruhnya dan hanya fetch statis yang dipakai. Saat render aktif: sandbox aktif; satu render global; browser di-restart per sumber; gambar/font/media diblokir; **unduhan dimatikan**; batas 180 detik; tanpa akses ke jaringan internal (aturan SSRF yang sama) | NFR-SEC-16, NFR-OPS-05 |
+| Isolasi | Collector berjalan di container terpisah dengan batas memori; memakai pengguna database terpisah yang tidak dapat membaca tabel rahasia, pengaturan, profil, dan notifikasi, dan **tanpa** `APP_KEY` | §6.8 |
+| Hasil | Hanya teks bersih dan hash yang disimpan; skrip dan HTML mentah dibuang | FR-COLLECT-05 |
+
+**Catatan sandbox.** Menjalankan Chrome di dalam container sering membutuhkan pengaturan tambahan agar sandbox tetap aktif. Kemampuan ini diverifikasi di M2. Sistem **tidak pernah** merender halaman tanpa sandbox penuh: bila sandbox penuh tidak dapat diaktifkan di produksi, jalur render dinonaktifkan seluruhnya dan hanya fetch statis yang dipakai; risiko dicatat, sumber yang memerlukan render ditandai `butuh_render` dan gagal dengan alasan butuh render, dan teks statis <300 karakter dari sumber lain langsung `tidak_dapat_dinilai` dengan alasan `teks_pendek` tanpa panggilan LLM (`FR-COLLECT-05`, `FR-AI-06`). TBD-05 ditutup di SRS v1.3; layanan render terpisah tetap opsi pengganti bila pemilik mengaktifkan render lagi.
+
+### 6.7 Keamanan LLM dan prompt injection
+
+| Kontrol | Rancangan | Requirement |
+|---|---|---|
+| Teks lowongan = data | Dipisah dari instruksi dengan pembatas jelas; instruksi di dalam teks tidak boleh mengubah perilaku | NFR-SEC-09, FR-AI-22 |
+| Tanpa kemampuan berbahaya | Model tidak diberi alat (tool) yang bisa bertindak, tidak bisa memicu pengiriman atau perubahan data; keluarannya hanya JSON yang divalidasi | FR-LLM-06 |
+| Validasi keluaran | Skema ketat; kutipan gerbang divalidasi 100% terhadap teks sumber; nilai di luar rentang ditolak | NFR-AI-05 |
+| Backend memutuskan | Skor akhir, gerbang, kategori, umur, dan eligibility dihitung backend; LLM hanya menilai per persyaratan | BR-02, BR-25 |
+| URL dibuang | URL dari keluaran LLM tidak pernah ditampilkan atau dikirim | BR-18 |
+| Canary | Token canary di prompt; kemunculannya di keluaran = indikasi injeksi, hasil ditolak dan dicatat | NFR-SEC-09 |
+| Uji khusus | Set 20 kasus injeksi dijalankan 3× per versi prompt/model | §8.6 |
+| Kunci | Kunci terenkripsi di database, hanya didekripsi di proses worker saat dipakai; tidak ditampilkan, tidak dicatat | FR-LLM-03, 15 |
+| Penghentian cepat | 401/402/403 menghentikan semua panggilan LLM | FR-LLM-14 |
+
+### 6.8 Rahasia dan pengaturan
+
+- **Environment hanya untuk kredensial infrastruktur** (`FR-SETTINGS-06`, `NFR-SEC-08`): tiga kredensial database (aplikasi, collector, migrasi/backup), `APP_KEY`, domain dan `APP_URL`, kredensial S3, kunci publik age, dan `ALLOW_LOCAL_ENDPOINTS`. Berkas `.env` berada di luar repositori, izin `600`, **tidak di dalam image**.
+- **Rahasia aplikasi di database** (kunci API LLM, kredensial SMTP): tabel `secrets`, dienkripsi dengan `APP_KEY` (enkripsi bawaan Laravel). Write-only: antarmuka `SecretWriter` (`put`, `forget`, `exists`) terdaftar di web dan worker, sedangkan `SecretReader` (`reveal`) hanya didaftarkan di proses `worker` dan perintah CLI (bukan web); DTO ke halaman hanya memuat `terisi`. Rahasia tidak masuk log, DTO, atau pesan error.
+- **Fixtures evaluasi** (`/data/eval`): worker memasang volume read-only; hanya perintah CLI yang boleh menulis, khusus untuk `--reveal` (tulis file sementara lalu rename atomik, menarik pengganti dari cadangan, menolak bila cadangan kosong, mencatat audit di `fixture_mutations`). Tidak ada rute unggah atau tulis fixtures di web (`FR-AI-29`, `FR-LLM-18`).
+- **Batas pemisahan itu**: web memegang `APP_KEY` untuk mengenkripsi, jadi pemisahan web-worker adalah disiplin kode (diuji, §8.5), bukan pemisahan kriptografis; web yang dikompromikan penuh dapat mendekripsi. Penguatan opsional pasca-MVP: enkripsi asimetris (web hanya memegang kunci publik, worker kunci privat). Collector tidak memegang `APP_KEY` dan tidak punya hak baca ke `secrets`, sehingga komponen paling berisiko (Chrome, teks tidak tepercaya) tidak dapat mencapai rahasia.
+- **Pengaman perubahan tujuan** (`FR-SETTINGS-13`): `SensitiveChangeGuard` mewajibkan password saat ini untuk mengubah base URL LLM, host/port SMTP, kunci atau kredensial, dan alamat penerima; mengganti base URL atau host menghapus rahasia lama sehingga harus diinput ulang (kunci lama tidak ikut ke tujuan baru).
+- **Aturan alamat** (`NFR-SEC-15`, `NFR-SEC-18`): base URL LLM wajib `https`; host LLM dan SMTP di-resolve dan setiap IP diperiksa (privat, loopback, link-local, metadata cloud ditolak) saat simpan dan pada setiap koneksi dengan IP pinning, kecuali `ALLOW_LOCAL_ENDPOINTS` aktif (default mati, hanya environment). Port SMTP dibatasi 25, 465, 587, 2525.
+- **Tiga pengguna database**: aplikasi (hak minimal untuk web dan worker); collector (hanya tabel yang dibutuhkan crawl: sumber, lowongan, `crawl_runs`, lock, `domain_throttle`, pengecualian URL, hasil tes, antrean `collector`, baca `system_flags`; tanpa akses ke `secrets`, `settings`, `llm_*`, `users`, `sessions`, `profile*`, `notification_*`, `reference_*`); dan migrasi/backup (hanya satu kali jalan).
+- **Pengaturan non-rahasia** disimpan di `settings` dan divalidasi saat simpan (rentang, relasi antarnilai, aturan alamat). Tidak ada edit berkas.
+- CI memakai rahasia GitHub Actions yang terpisah dari produksi; image yang di-push tidak berisi rahasia (diperiksa di CI, §8.4).
+- **Rotasi dan pemulihan**: prosedur di §7.8. Kunci privat age dan `APP_KEY` disimpan di password manager, **tidak** di VPS bersama backup; bila `APP_KEY` hilang, rahasia di database harus diinput ulang (`AS-10`).
+
+### 6.9 Kepatuhan dan privasi
+
+| Topik | Sikap | Requirement |
+|---|---|---|
+| Pengumpulan data situs | Menghormati robots.txt dan ketentuan akses; tidak melewati login/proteksi; jeda dan batas kesopanan | NFR-COMP-01–03 |
+| Data pribadi | Hanya data pemilik sendiri, diminimalkan; tidak ada data pihak ketiga kecuali teks lowongan publik | NFR-SEC-05, 06 |
+| Perlindungan Data Pribadi (UU PDP) | Sistem dipakai pemilik atas datanya sendiri sehingga kewajiban pengendali data pihak ketiga tidak muncul; meski begitu desain mengikuti semangatnya: minimisasi, retensi terbatas, enkripsi backup, tidak ada penjualan atau pembagian data. Pengguna lain yang menjalankan salinan sendiri bertanggung jawab atas datanya sendiri. **Ini bukan nasihat hukum** | NFR-SEC-05–07, 13, 14 |
+| Penyedia LLM | Kebijakan pelatihan dan retensi data adalah tanggung jawab pemilik; dokumentasi menjelaskan cara memeriksanya | NFR-SEC-13 |
+| Penyedia email | Kebijakan penyimpanan isi pesan adalah tanggung jawab pemilik; isi email dijaga minim | NFR-SEC-13 |
+| Lisensi | MIT; dependensi dibatasi lisensi yang kompatibel | NFR-OPS-04 |
+
+### 6.10 Rantai pasok
+
+- Dependensi dikunci (`composer.lock`, `pnpm-lock.yaml`); hanya paket berlisensi kompatibel MIT (tanpa MUI X Pro/Premium).
+- CI menjalankan audit dependensi (Composer dan pnpm) dan gagal pada kerentanan tinggi yang punya perbaikan.
+- Image dasar dipatok ke versi tertentu dan diperbarui berkala; image dibangun di CI dan didorong ke GHCR dengan tag versi, bukan hanya `latest`.
+- VPS menarik image **secara manual** (tanpa deploy otomatis), sehingga pemilik mengendalikan kapan versi diganti.
+
+### 6.11 Matriks kontrol
+
+| Kontrol | Mencegah | Bagian | Requirement |
+|---|---|---|---|
+| Rate limit + hash + cookie aman | Brute force, pencurian sesi | §6.2 | FR-AUTH-05, 08, 09, NFR-SEC-01, 02, 04 |
+| Semua rute di belakang auth | Akses tanpa login | §6.3 | FR-AUTH-03, NFR-COMP-01 |
+| CSRF, Origin, redirect relatif | CSRF, open redirect | §6.3 | FR-AUTH-06, 07, NFR-SEC-11, 12 |
+| CSP + render teks + DTO | XSS, kebocoran field | §6.3, 6.5 | NFR-SEC-16, 17 |
+| Anti-SSRF per lompatan + IP pinning | SSRF, DNS rebinding | §6.6 | NFR-SEC-15 |
+| Sandbox browser, tanpa unduhan; tanpa sandbox penuh jalur render dinonaktifkan | Eksploitasi browser | §6.6 | NFR-SEC-16, NFR-OPS-05 |
+| Payload minim | Kebocoran data ke LLM | §6.4 | NFR-SEC-07, BR-25 |
+| Validasi keluaran, canary, backend memutuskan | Prompt injection | §6.7 | NFR-SEC-09, FR-AI-22, NFR-AI-05 |
+| Lock evaluasi eksklusif + audit mutasi fixtures (CLI saja) | Evaluasi ganda, manipulasi fixtures | §3.14, §4.7, §6.8 | FR-AI-29, FR-LLM-17 |
+| Rahasia terenkripsi dan write-only; kredensial infrastruktur di environment per container | Kebocoran kunci | §6.8 | NFR-SEC-08, FR-LLM-03, FR-SETTINGS-13 |
+| Konfirmasi password, input ulang rahasia, aturan alamat, `ALLOW_LOCAL_ENDPOINTS` | Akun bobol mengalihkan koneksi | §6.8 | NFR-SEC-18, FR-SETTINGS-13 |
+| Kode setup, layar tertutup setelah akun ada | Pengambilalihan saat setup | §6.2 | FR-AUTH-10 |
+| Pengguna database collector terbatas, tanpa `APP_KEY` | Pencurian rahasia lewat collector | §6.6, §6.8 | NFR-SEC-18 |
+| Log tanpa isi sensitif | Kebocoran lewat log | §6.4 | NFR-SEC-10, FR-LLM-15 |
+| Retensi + purge | Data tersimpan terlalu lama | §6.4 | NFR-SEC-14 |
+| Backup terenkripsi | Kehilangan/kebocoran backup | §7.7 | NFR-OPS-08 |
+| Database hanya jaringan internal | Akses langsung ke DB | §7.4 | NFR-SEC-08 |
+| Audit dependensi, kunci versi | Rantai pasok | §6.10 | NFR-OPS-04 |
+
+---
+
+## 7. Infrastructure design
+
+### 7.1 Lingkungan
+
+| Lingkungan | Tujuan | Cara | Catatan |
+|---|---|---|---|
+| **Lokal (dev)** | Pengembangan | Docker Compose yang sama dengan produksi (override untuk dev: sumber di-mount, Vite dev server) | `NFR-OPS-01`: Compose yang sama sejak M1 |
+| **CI** | Tes dan build | GitHub Actions: MySQL 8.4 container, Pest, Larastan, Pint, tsc, ESLint, Vitest, build, cek anggaran bundle, audit dependensi | Tanpa rahasia produksi |
+| **Produksi** | Pemakaian nyata | Satu VPS (2 core, 4 GB RAM, swap 1–2 GB), Docker Compose | `NFR-OPS-05`; ketersediaan usaha terbaik (`NFR-OPS-09`) |
+
+Tidak ada lingkungan staging terpisah di MVP. Risiko perubahan ditekan oleh CI, migrasi kecil, dan backup sebelum migrasi.
+
+### 7.2 Topologi
+
+```mermaid
+flowchart LR
+  user([Pemilik: browser / HP]) -->|HTTPS 443| caddy
+  mail([Penyedia email SMTP])
+  llm([Penyedia LLM])
+  career([Situs karier])
+  s3([Penyimpanan S3])
+  ghcr([GHCR])
+
+  subgraph vps[VPS: jaringan internal Docker]
+    caddy[caddy<br/>80/443] --> web[web<br/>PHP-FPM + Laravel]
+    web --> db[(db<br/>MySQL 8.4)]
+    worker[worker<br/>queue + scheduler] --> db
+    collector[collector<br/>2x collector:work + Chrome] --> db
+    cron[cron host] -. docker compose run .-> backup[backup one-off]
+    backup --> db
+  end
+
+  worker -->|HTTPS| llm
+  worker -->|SMTP| mail
+  collector -->|HTTPS| career
+  backup -->|HTTPS, terenkripsi| s3
+  ghcr -. tarik manual .-> vps
+```
+
+Hanya `caddy` yang membuka port ke luar (80 dan 443). `db` tidak punya port yang dipublikasikan.
+
+### 7.3 Spesifikasi container
+
+| Container | Image | Port | Volume | Variabel penting | Memori awal | Healthcheck |
+|---|---|---|---|---|---|---|
+| `caddy` | Image Caddy + aset hasil build (JS/CSS disalin ke dalam image) | 80, 443 (host) | Data/sertifikat Caddy | Domain, alamat web | ±64 MB | Respons HTTP |
+| `web` | Image app | 9000 (internal, FastCGI) | — | `APP_*`, `APP_KEY`, DB app | ±384 MB | `/health` |
+| `worker` | Image app | — | Fixtures evaluasi (`/data/eval`, **baca-saja**) | DB app, `APP_KEY`, `ALLOW_LOCAL_ENDPOINTS` (rahasia didekripsi dari database) | ±512 MB | Pemeriksaan proses + antrean |
+| `collector` | Image app + Chrome | — | — | DB collector (pengguna terbatas), tanpa `APP_KEY` | ±1,2 GB | Pemeriksaan proses |
+| `db` | `mysql:8.4` | 3306 (internal) | Data MySQL | Kata sandi root/pengguna | ±768 MB | `mysqladmin ping` |
+| `backup` (sekali jalan) | Image app | — | Fixtures evaluasi (baca) | DB migrasi/backup, S3, kunci publik age | — | — |
+
+Batas `mem_limit` pada contoh Compose sama dengan kolom memori awal dan berjumlah ±2,9 GB dari 4 GB, sisanya untuk sistem operasi dan swap. Semua container memakai `restart: unless-stopped` (kecuali one-off). Container menunggu `db` sehat sebelum mulai. Perintah CLI yang menulis fixtures (`eval:run --reveal`) dijalankan sebagai container one-off dari image app yang sama dengan volume fixtures di-mount baca-tulis; container `web` tidak memasang volume fixtures dan tidak punya rute tulis fixtures.
+
+**Contoh Compose (ilustrasi; versi sebenarnya ada di repositori):**
+
+```yaml
+services:
+  caddy:
+    image: ghcr.io/<owner>/loker-hunter-caddy:${TAG}
+    ports: ["80:80", "443:443"]
+    volumes: [caddy_data:/data]
+    depends_on: [web]
+    mem_limit: 64m
+    restart: unless-stopped
+  web:
+    image: ghcr.io/<owner>/loker-hunter-app:${TAG}
+    env_file: .env          # .env di luar repo, izin 600
+    depends_on: { db: { condition: service_healthy } }
+    mem_limit: 384m
+    restart: unless-stopped
+  worker:
+    image: ghcr.io/<owner>/loker-hunter-app:${TAG}
+    command: ["supervisord", "-c", "/etc/supervisor/worker.conf"]   # default + evaluation + schedule
+    env_file: .env
+    volumes: ["/srv/loker-hunter/eval:/data/eval:ro"]              # fixtures read-only; hanya CLI --reveal yang baca-tulis
+    mem_limit: 512m
+    restart: unless-stopped
+  collector:
+    image: ghcr.io/<owner>/loker-hunter-app:${TAG}
+    command: ["supervisord", "-c", "/etc/supervisor/collector.conf"]
+    env_file: .env.collector   # pengguna DB collector, tanpa APP_KEY
+    mem_limit: 1200m
+    restart: unless-stopped
+  db:
+    image: mysql:8.4
+    volumes: [db_data:/var/lib/mysql]
+    mem_limit: 768m
+    restart: unless-stopped
+```
+
+### 7.4 Jaringan
+
+- Satu jaringan internal Docker; hanya `caddy` yang memetakan port ke host.
+- Egress dari `worker`: SMTP pada port 25/465/587/2525 ke host yang diisi pemilik; tidak ada ingress tambahan.
+- MySQL hanya bisa dijangkau container lain di jaringan itu (keputusan arsitektur E18).
+- Firewall host: hanya 80, 443, dan SSH; SSH memakai kunci, tanpa login password. Opsi **Tailscale**: port publik bisa ditutup dan akses lewat jaringan pribadi (`NFR-OPS-02`).
+- Domain dan DNS **diurus pemilik** (A/AAAA ke IP VPS); Caddy menerbitkan sertifikat otomatis setelah domain mengarah ke VPS. Sampai domain siap, aplikasi bisa dicoba lewat Tailscale atau tunnel lokal.
+
+### 7.5 CI/CD
+
+```mermaid
+flowchart LR
+  push[Push / PR] --> ci[GitHub Actions: tes + lint + audit + cek bundle]
+  ci -->|lulus, branch utama / tag| build[Build image app + Caddy]
+  build --> ghcr[(GHCR)]
+  ghcr -. manual .-> vps[VPS: docker compose pull + up]
+```
+
+1. Setiap push/PR menjalankan Pest (dengan MySQL asli), Larastan, Pint, `tsc`, ESLint, Vitest, audit dependensi, dan cek anggaran bundle ±300 KB gz untuk halaman daftar (`NFR-UX-09`).
+2. Pada branch utama atau tag, CI membangun dua image (app, Caddy dengan aset) dan mendorongnya ke GHCR dengan tag versi.
+3. **Deploy manual:** pemilik menjalankan `docker compose pull` dan `up -d` di VPS. Tidak ada deploy otomatis di MVP.
+
+### 7.6 Environment dan pengaturan di VPS
+
+- `.env` (dan `.env.collector`) di luar repositori, izin `600`; contoh tanpa nilai ada di `.env.example`. Isinya hanya kredensial infrastruktur (§6.8): `.env` untuk web dan worker (database aplikasi, `APP_KEY`, `APP_URL`, `ALLOW_LOCAL_ENDPOINTS`) dan `.env.collector` hanya untuk pengguna database collector.
+- **Tidak ada berkas config yang diedit di VPS dan tidak ada volume config.** Kunci LLM, kredensial email, daftar acuan, aturan penilaian, dan setelan operasional diatur di halaman Pengaturan; perubahannya berlaku dalam hitungan menit tanpa restart (`FR-SETTINGS-15`). Default berada di image; mengubah default berarti membangun versi baru.
+- Setelah mengubah environment (jarang: mengganti `APP_URL` atau kredensial database), container terkait di-restart.
+- Folder fixtures evaluasi (`/data/eval`) diisi sekali oleh pemilik; worker dan backup membacanya read-only, dan hanya CLI (`eval:run --reveal`) yang menulis (§4.7, §6.8).
+- Pengaturan ikut backup lewat dump database; `.env` dan `APP_KEY` tidak ikut backup (disimpan di password manager).
+
+### 7.7 Backup dan pemulihan
+
+| Aspek | Rancangan | Requirement |
+|---|---|---|
+| Frekuensi | Harian oleh cron host yang menjalankan container one-off `backup:run` | NFR-OPS-08 |
+| Isi | Dump database (rahasia dalam bentuk terenkripsi `APP_KEY`), volume fixtures evaluasi | NFR-OPS-08 |
+| Proses | Dump → kompres → enkripsi age (kunci publik) → unggah S3-compatible | NFR-OPS-08 |
+| Retensi | 7 harian + 4 mingguan | NFR-OPS-08 |
+| Kunci | Kunci privat age dan `APP_KEY` di password manager, bukan di VPS atau bersama backup; kehilangan `APP_KEY` berarti rahasia di database tidak terbaca dan harus diinput ulang (`AS-10`) | NFR-OPS-08 |
+| Sasaran | RPO ±24 jam; RTO beberapa jam (usaha terbaik) | NFR-OPS-09 |
+| Uji restore | Di akhir M1, lalu bulanan; hasilnya dicatat | NFR-OPS-08 |
+| Sebelum migrasi | Backup manual karena DDL MySQL tidak transaksional | §4.8 |
+
+**Prosedur pulih:** siapkan VPS dan Docker → tarik image → ambil backup terbaru → dekripsi dengan kunci privat → muat dump ke MySQL baru → pulihkan `.env` (termasuk `APP_KEY` yang sama) dari password manager → `up -d` → periksa `/health` dan login.
+
+### 7.8 Observabilitas dan operasi
+
+- **Log**: JSON ke stdout dengan ID request/job; rotasi oleh Docker; retensi 30 hari; tanpa isi sensitif (`NFR-SEC-10`).
+- **Kesehatan**: healthcheck container, `/health`, dan `restart: unless-stopped`. Tidak ada layanan pemantau eksternal di MVP; pesan operasional email dan banner web menjadi sinyal utama (`FR-NOTIF-15`, `NFR-OPS-06`).
+- **Metrik kualitas dan biaya**: tabel `llm_calls`, `ai_job_usage_days`, `evaluation_runs`, dan runtime monitor (§3.5).
+
+| Prosedur | Langkah ringkas |
+|---|---|
+| **Deploy versi baru** | Backup (bila ada migrasi) → `docker compose pull` → `up -d` → `php artisan migrate` (pengguna migrasi) → cek `/health` |
+| **Rollback** | `docker compose up -d` dengan tag sebelumnya; bila ada migrasi destruktif, pulihkan backup (karena itu migrasi dibuat kecil dan kompatibel mundur bila bisa) |
+| **Rotasi kunci LLM / kredensial email** | Isi ulang kunci di bagian LLM atau Email (tanpa restart; password diminta bila tujuan berubah) → Tes koneksi atau Kirim email uji; cabut kunci lama di penyedia |
+| **Ganti model/penyedia** | Tambah profil kandidat di bagian LLM → Tes koneksi (per profil) → Jalankan evaluasi gate dari web atau CLI (dua run otomatis dalam satu grup) → Aktifkan; mengubah atribut versi atau `structured_mode` membuat evaluasi usang, notifikasi lowongan mati sampai evaluasi ulang lulus (`FR-LLM-10`, `FR-LLM-11`, `FR-LLM-17`) |
+| **Ganti password** | Bagian Akun (butuh password saat ini; semua sesi terhapus); bila lupa: `user:reset` lalu kode setup di `/setup` |
+| **Ubah pengaturan atau daftar acuan** | Edit di bagian yang sesuai di halaman Pengaturan; daftar acuan lewat Terapkan; tanpa restart |
+| **Restore** | Lihat §7.7 |
+
+### 7.9 Kapasitas dan batas
+
+| Sumber daya | Anggaran | Pengaman |
+|---|---|---|
+| RAM | MySQL ±768 MB, collector ±1,2 GB, web ±384 MB, worker ±512 MB, Caddy ±64 MB, swap 1–2 GB | `mem_limit` per container, restart proses berkala, satu render global |
+| CPU | 2 core | Maks 2 sumber paralel; render satu per waktu |
+| Disk | Database + volume + log + image | Rotasi log, purge retensi, pembersihan image lama; peringatan bila disk hampir penuh dicatat sebagai pekerjaan M8 |
+| Jaringan keluar | Beberapa ratus halaman per siklus 6 jam | Jeda per domain, batas per run (`FR-COLLECT-07`) |
+| Biaya LLM | Target ≤US$10/bulan, plafon US$15 | `NFR-COST-06`, `FR-LLM-09` |
+
+### 7.10 Penguatan bertahap
+
+Beberapa pengerasan dikerjakan bertahap agar M1–M7 tidak melebar; semuanya terjadwal di M8 (hardening) atau sebelumnya bila risikonya mendesak:
+
+- Pemantauan disk/uptime dan peringatan dini.
+- Pemeriksaan ulang header keamanan dan CSP di lingkungan produksi.
+- Tinjauan hak tiga pengguna database (aplikasi, collector, migrasi/backup) dan pembatasan SSH.
+- Latihan pemulihan menyeluruh (bukan hanya uji restore).
+- Pertimbangan layanan render terpisah bila sandbox Chrome tidak memuaskan.
+
+---
+
+## 8. Testing strategy
+
+### 8.1 Tujuan dan prinsip
+
+1. **Aturan penilaian diuji paling teliti**, karena di situlah kesalahan paling mahal (lowongan salah dinotifikasi, atau lowongan bagus terlewat). Aturan itu ada di `App\Core` yang murni, sehingga mudah diuji cepat tanpa database, jaringan, atau LLM.
+2. **Tes yang menyentuh database memakai MySQL asli** (container), bukan SQLite atau tiruan, karena penguncian baris, `SKIP LOCKED`, dan kolom hash MySQL memengaruhi perilaku.
+3. **LLM tidak dipanggil di tes otomatis biasa.** Tes memakai adapter palsu (fake) dengan jawaban tetap. Kualitas LLM yang sebenarnya diukur terpisah lewat evaluasi (§8.6).
+4. **Tes keamanan adalah bagian dari tes biasa**, bukan tahap terpisah di akhir.
+5. Setiap requirement punya cara verifikasi yang tercatat di matriks §10.
+
+### 8.2 Piramida tes dan alat
+
+| Lapisan | Cakupan | Alat | Dijalankan |
+|---|---|---|---|
+| Analisis statis | Tipe dan gaya | Larastan (ketat), Pint, `tsc`, ESLint | Setiap push |
+| Unit | `App\Core`: skor, gerbang, prefilter, confidence, waktu efektif, validasi kutipan, aturan notifikasi; kanonikalisasi URL; pembersih teks | Pest | Setiap push |
+| Integrasi (DB) | Migrasi, antrean, `SKIP LOCKED`, lock + heartbeat, outbox, kunci unik, retensi/purge, snapshot profil | Pest + MySQL 8.4 container | Setiap push |
+| Fitur (HTTP) | Rute Inertia, validasi, auth, CSRF, rate limit, DTO | Pest (feature test) | Setiap push |
+| Adapter | `OpenAiCompatibleAdapter`, `AnthropicAdapter`, email (server SMTP tiruan), S3 terhadap server tiruan | Pest + HTTP fake | Setiap push |
+| Pengaturan | Default, override, versi append-only, enkripsi dan write-only, validasi per bagian, efek tingkat M/S/D/T | Pest | Setiap push |
+| Front-end | Logika kunci (filter, badge, form profil, status polling) | Vitest + Testing Library | Setiap push |
+| Keamanan | SSRF, rate limit, CSRF, redirect, akses tanpa login, injeksi | Pest (lihat §8.5) | Setiap push |
+| Evaluasi AI | Recall/precision, false exclusion, kutipan, injeksi, stabilitas | Evaluasi dari web atau `eval:run` di VPS | Sebelum rilis versi prompt/model (§8.6) |
+| Bundel | Ukuran JS awal halaman daftar | Skrip di CI | Setiap push ke branch utama |
+| Pemulihan | Restore backup | Prosedur manual | Akhir M1, lalu bulanan |
+| Manual / eksplorasi | Tampilan di HP, alur login dan notifikasi nyata | Pemilik | Tiap akhir milestone |
+
+### 8.3 Tes unit dan integrasi: fokus
+
+| Area | Contoh kasus wajib |
+|---|---|
+| Rumus skor | `25×peran + 75×Σwᵢsᵢ/Σwᵢ`; cap peran 49/79; batas kategori 80/65/50; requirement ambigu keluar dari penyebut (`BR-12`); field unknown menurunkan confidence, bukan skor (`BR-01`). Requirement gerbang dievaluasi untuk eligibility tetapi dikeluarkan dari skor, coverage, dan syarat minimal 2 requirement; `nilai_peran` bukan requirement; soft skill digabung sebagai kategori `lainnya` berbobot 1 (3 bila wajib); `is_ambiguous`/`scope`/`gate_strictness` berasal dari ekstraksi dan tidak diminta ulang dari analisis (`FR-AI-03`, `FR-AI-05`, `FR-AI-06`) |
+| Gerbang keras | Umur, jenjang, jurusan (daftar tertutup), IPK, tahun lulus, status studi, sertifikasi spesifik; "Lainnya" tidak memenuhi gerbang jurusan (`FR-PROFILE-13`); `gate_strictness=tegas` → exclude, `lunak` → requirement nilai tambah; umur dihitung terhadap `age_reference_date`; tahun lahir kosong → "tidak dapat dicek" (bukan exclude) dan menurunkan confidence sekali |
+| Tidak dapat dinilai | Satu alasan tersimpan dengan prioritas `teks_pendek` → `tanpa_requirement` → `requirement_kurang` → `coverage_rendah`; teks bersih <300 karakter diperiksa sebelum ekstraksi tanpa panggilan LLM dan pipeline berhenti; coverage hanya menghitung requirement non-gerbang; alasan tampil di detail dan tidak mengubah keanggotaan daftar (`FR-AI-02`, `FR-AI-06`) |
+| Waktu efektif & tanggal acuan | Jeda global (profil tidak lengkap) memotong jendela 3×24 jam per lowongan; lowongan yang pertama terlihat saat jeda tidak dinotifikasi; jendela kirim = `min(penutupan jendela kandidat, eligible_at + 24 jam)`; `window_closed_at`; definisi tunggal "Dianalisis terlambat" (>3×24 jam waktu efektif sejak `first_seen`), gangguan LLM tidak memberinya badge; `duration_reference_date` = tanggal analisis, `age_reference_date` = `published_at` bila ada selain itu tanggal analisis (`FR-AI-28`, `FR-COLLECT-18`, `FR-NOTIF-08/11`) |
+| Notifikasi | Eligibility; threshold dicek saat kirim; ambang `max(threshold, 80)` bila `job_type` atau `level` `tidak_diketahui`, diterapkan sekali meski keduanya tidak diketahui; naik-turun threshold tidak mengirim ulang; transaksi analisis tidak menulis outbox (outbox berbasis tarik); `SendOutboxJob` maks 10 email individual per run, skor tertinggi dulu, kelebihan ke digest; `dedupe_key` unik non-null untuk individual first/upgrade, digest, operasional; `window_id` informasional; baris `sending` >5 menit → `unknown`; jeda biaya tidak menghentikan notifikasi (`BR-26`); kandidat lewat jendela kirim → `missed_at`/`missed_reason` + log "terlewat" + badge "Notifikasi terlewat"; status operasional turunan; kunci episode pesan operasional |
+| Email | Email individual hanya memuat URL lowongan asli (tanpa tautan ke aplikasi); digest dan operasional memuat `APP_URL`; plafon harian wajib default 100 (rentang 1–1000, tidak dapat dikosongkan) + cadangan operasional default 10 (≤ plafon): kelebihan masuk digest dan cadangan tersedia untuk pesan operasional; N digest default 10 rentang 1–50; subject bersih dari baris baru; pemetaan error SMTP: 421/450/451/452 + timeout/koneksi sementara → retry 5× lalu tunda, 530/534/535/538 → jeda kanal + alert banner/log tanpa retry, 550–554 dan 5xx lain → gagal + alert tanpa jeda kanal; alasan email dari kalimat pertama `reasoning` maks 200 karakter; label "Level tidak diketahui"/"Jenis tidak diketahui" |
+| Jenis & level lowongan | Kata kunci Program Pelatihan dengan `match_mode`: `phrase_ci` frasa panjang tanpa membedakan huruf besar-kecil, `abbrev_upper` hanya kata utuh kapital; inferensi awal UI (token tunggal pendek kapital → `abbrev_upper`, selain itu `phrase_ci`); backend memakai mode tersimpan; "Sales Trainee" hard negative; Program Pelatihan menang atas Fresh Graduate; enum level resmi + label "Tidak diketahui" seragam (`FR-JOB-02`, `FR-JOB-05`, `FR-JOB-06`) |
+| Daftar acuan | Arsip (tidak hapus), Terapkan transaksional menulis baris append-only `reference_list_versions` (snapshot + hash) dan memindahkan `applied_version`/`applied_hash`; pratinjau jumlah ekstraksi ulang; impor YAML aman menulis draf (belum berlaku sebelum Terapkan); Terapkan tidak mematikan notifikasi lowongan; perubahan daftar ekstraksi (bidang, wilayah, jurusan, sertifikasi) memicu ekstraksi ulang + auto-retry tahap `ekstraksi`; perubahan kata kunci hanya penentuan ulang jenis + prefilter; `ReferenceConfig` diberikan ke prefilter (`FR-SETTINGS-10`, `FR-SETTINGS-11`, `FR-AI-15`) |
+| Pipeline | Urutan prioritas `PipelineTick`; kuota harian per lowongan unik; backlog guard 2×/4×; retry manual 3/hari, satu percobaan tambahan tanpa reset `validation_failure_count`; auto-retry `analisis_gagal` menurut `tahap_gagal` (perubahan versi yang relevan), reset `validation_failure_count` hanya pada auto-retry karena perubahan versi, perubahan kedua tahap → ekstraksi menang; kegagalan ekstraksi 3× → `analisis_gagal` dengan `tahap_gagal=ekstraksi` (`FR-COLLECT-15`, `FR-COLLECT-19`) |
+| Tes & sumber | Kriteria tes: 0 kandidat → gagal "tidak ada lowongan terbaca", 1–2 kandidat semua sampel lulus, ≥3 kandidat minimal 2 dari 3 lulus; `TestSourceJob` memakai slot paralel, `render_lock`, jeda per-domain, `source_locks` yang sama; ditolak tanpa menunggu bila sumber sedang di-crawl; crawl terjadwal saat tes sumber sama berjalan ditunda ke siklus berikutnya (bukan kegagalan); tes ulang gagal sumber Aktif → tetap Aktif, hasil jadi peringatan, baseline/hitungan tidak direset; sumber baru gagal → Bermasalah (`FR-COLLECT-14`, `FR-SOURCE-05`) |
+| Kedaluwarsa & status detail | Urutan status saat detail baru berhasil di-fetch: deadline diketahui dan < hari ini WIB → `kedaluwarsa`; selain itu soft-404 pertama → `tidak diketahui`; selain itu `aktif`; deadline hari ini tetap `aktif` sampai 23:59 WIB; deadline akhir hari WIB; soft-404 kedua → kedaluwarsa, normal → aktif; `SoftNotFoundRecheckJob` fetch langsung URL lowongan untuk semua jenis sumber termasuk sitemap/RSS (≤6 jam bila dalam jendela, 3 hari bila di luar); `LightRecheckJob` 14 hari hanya sumber normal (bukan sitemap/RSS) lowongan aktif tanpa deadline, maks 20/sumber/run; 3 crawl absen; absensi hanya pada crawl lengkap dan tanpa penurunan drastis (`FR-JOB-10`, `FR-SOURCE-19`, `FR-COLLECT-10/11`) |
+| Render & sandbox | Tidak pernah merender tanpa sandbox penuh; bila sandbox penuh tidak tersedia di produksi, jalur render dinonaktifkan seluruhnya dan hanya fetch statis; pemicu render = teks <300 karakter, judul tidak ditemukan, atau tidak memuat salah satu kata kunci tetap di kode (dicocokkan case-insensitive); sumber yang memerlukan render ditandai `butuh_render` dan gagal dengan alasan butuh render; teks statis <300 karakter dari sumber lain → `tidak_dapat_dinilai` alasan `teks_pendek` tanpa LLM (`FR-COLLECT-05`, `NFR-SEC-16`) |
+| Lock | Lock crawl/render kedaluwarsa 10 menit, diperbarui tiap langkah; render global; lock tertinggal dibersihkan; `evaluation_lock` eksklusif bersama web/CLI: heartbeat 30 detik, TTL 5 menit, ditolak bila lawan `queued`/`running`, `LockSweeperJob` membersihkan yang kedaluwarsa (`FR-AI-29`) |
+| LLM | Normalisasi error (`ProviderTransient`/`ProviderAuth`/…), retry 3×, circuit breaker, `llm_halted`; mode token: biaya dan batas biaya aktif hanya bila kedua slot berharga lengkap, bila satu slot belum → slot itu tanpa biaya, ambang nonaktif, kuota efektif 100, token tetap dicatat, banner permanen menyebut slot; `version_hash` tidak memuat `structured_mode`, mengubah `structured_mode` menandai evaluasi usang dan mematikan notifikasi lowongan; `llm:check` satu panggilan per profil yang diuji (tanpa argumen = tiap profil yang dipakai slot aktif sekali); `last_test_ok` kembali "belum diuji" bila model/endpoint/kunci berubah (`FR-LLM-09`, `FR-LLM-10`, `FR-LLM-13`) |
+| Evaluasi & gate | Satu aksi gate = dua run berurutan otomatis dalam satu `gate_group_id` (`pass_no` 1 lalu 2); run kedua `skipped` dan grup gagal bila run pertama gagal; hanya grup lulus menulis `validated_versions` (termasuk `version_hash` + `structured_mode` tiap slot); `candidate_key` = `version_hash` tiap slot + `structured_mode` tiap slot + hash prompt + `rules_hash`; hold-out dihitung sekali per `candidate_key` per `test_set_version` aktif sejak satu hasil kasus hold-out tersimpan (bukan per run/tahap, termasuk run dibatalkan/gagal); `--reveal` hanya CLI, atomik (file sementara lalu rename), memindahkan hold-out ke kalibrasi, menarik pengganti dari cadangan (menolak bila cadangan kosong), menaikkan `test_set_version`, audit; `fixtures_hash` dicatat run berikutnya; versi live tetap berlaku setelah `--reveal` sampai evaluasi berikutnya dengan set baru; validasi `FixtureStatus` 40 nyata (20+20) + 10 sintetis + 10 cadangan, min 5 "Tidak diketahui", 4 Program Pelatihan (3 nama + 1 hard negative), label lengkap; `eval:run` tanpa flag sama dengan gate web termasuk injeksi/stabilitas; worker read-only fixtures (`FR-AI-23–24`, `FR-AI-29`, `FR-LLM-17/18`) |
+| Pengaturan | Simpan ditolak pada nilai salah dan pengaturan aktif tidak berubah (`FR-LLM-12`, `AC-06`); `DELETE /settings/{bagian}/{key}` mengembalikan default dan menulis versi baru; aplikasi start dalam keadaan belum dikonfigurasi; tingkat S menaikkan `rules_hash` dan mematikan gate, tingkat M dan D tidak; kembali ke `rules_hash` tervalidasi menyalakan gate lagi; rahasia write-only; plafon harian wajib (tidak dapat dikosongkan) dan cadangan ≤ plafon; status operasional turunan (bukan toggle); "Tidak ada preferensi" dihitung terisi per dimensi, dimensi kosong tetap membuat profil belum lengkap (`FR-PROFILE-05`, `FR-PROFILE-06`, `FR-SETTINGS-09`, `FR-SETTINGS-15`, `FR-NOTIF-17`) |
+| Data | Retensi 6 bulan memurnikan data turunan; snapshot profil tidak dipurge; analisis append-only (`is_current`); `jobs_posting.fields` JSON, `level` enum, `qualifications` array, `description` teks bersih; dua tanggal acuan tersimpan; `reference_list_versions` append-only; `llm_calls` memuat `profile_id` dan `evaluation_run_id`; audit `fixture_mutations` |
+
+### 8.4 Gerbang CI (harus hijau sebelum image dibangun)
+
+1. Pint, Larastan (ketat), `tsc`, ESLint.
+2. Pest (unit + integrasi + fitur + keamanan) dengan MySQL 8.4.
+3. Vitest.
+4. **Aturan lint** yang melarang `dangerouslySetInnerHTML` pada komponen konten lowongan (`NFR-SEC-16`).
+5. Cek anggaran bundel: JS awal halaman daftar ≈300 KB gz (`NFR-UX-09`).
+6. Audit dependensi (Composer, pnpm); gagal pada kerentanan tinggi yang punya perbaikan.
+7. Pemeriksaan bahwa image tidak mengandung `.env` atau rahasia.
+8. Build image app dan Caddy (hanya branch utama/tag).
+
+### 8.5 Tes keamanan
+
+| Tes | Yang diperiksa | Requirement |
+|---|---|---|
+| Akses tanpa login | Setiap rute terdaftar, selain `/login`, `/health`, dan `/setup` (hanya selama belum ada akun atau pemulihan), menolak permintaan tanpa sesi (dihasilkan otomatis dari daftar rute) | FR-AUTH-03 |
+| Rate limit | 6 percobaan gagal dalam 15 menit dari satu IP ditahan; batas akun 20 gagal/jam memperlambat percobaan; jawaban tidak membedakan akun salah vs password salah | FR-AUTH-09 |
+| CSRF | Permintaan ubah-state tanpa token ditolak | FR-AUTH-06 |
+| Redirect | `next` absolut atau protokol-relatif (`//host`) ditolak | FR-AUTH-07 |
+| Sesi | Logout dan perubahan kredensial mengakhiri sesi | NFR-SEC-02 |
+| SSRF | Loopback, IP privat, link-local, metadata cloud, IPv6 setara; redirect ke alamat internal; hostname yang di-resolve ke IP internal; Tes sumber memakai aturan yang sama | NFR-SEC-15 |
+| DTO | Respons halaman tidak memuat kolom internal (hash, payload mentah, kunci) | NFR-SEC-17 |
+| XSS | Lowongan berisi `<script>` dan HTML tampil sebagai teks | NFR-SEC-16 |
+| Log | Tes memeriksa bahwa log tidak memuat isi profil/deskripsi/prompt | NFR-SEC-10 |
+| Rahasia | Pemindaian image dan repositori mencari rahasia | NFR-SEC-08 |
+| Akun pertama | `/setup` hanya ada selama belum ada akun; kode salah ditolak dan dibatasi lajunya; kode hangus setelah dipakai; `user:reset` menonaktifkan login sampai kode dipakai | FR-AUTH-10, 12 |
+| Rahasia write-only | Respons halaman, log, dan pesan error tidak memuat nilai rahasia, hanya `terisi`; kode web tidak memanggil `reveal` | NFR-SEC-08, 17 |
+| Ganti tujuan koneksi | Mengubah base URL, host/port SMTP, atau penerima tanpa password ditolak; rahasia lama terhapus sehingga wajib diinput ulang | FR-SETTINGS-13 |
+| SSRF LLM dan SMTP | Alamat privat, loopback, link-local, dan port di luar daftar ditolak saat simpan dan saat koneksi; `ALLOW_LOCAL_ENDPOINTS` mengubahnya | NFR-SEC-18 |
+| Pengguna database collector | Pengguna collector tidak dapat `SELECT` dari `secrets`, `settings`, `llm_profiles`, `users`, `profiles`, `notification_outbox` | NFR-SEC-18 |
+| Fixtures evaluasi | Web tidak punya rute tulis fixtures; worker memasang `/data/eval` read-only; hanya CLI `eval:run --reveal` yang menulis (file sementara lalu rename atomik, tolak bila cadangan kosong, audit `fixture_mutations`) | FR-AI-29, FR-LLM-18 |
+| Lock evaluasi | Web dan CLI memakai satu `evaluation_lock`; permintaan kedua ditolak saat lock dipegang atau lawan `queued`/`running`; lock kedaluwarsa (TTL 5 menit) dibersihkan `LockSweeperJob` | FR-LLM-17, FR-AI-29 |
+
+### 8.6 Evaluasi kualitas AI
+
+Evaluasi dijalankan dari web atau lewat CLI `eval:run` memakai fixtures di folder server di luar repositori (§3.14) (`FR-AI-23–25`, `FR-AI-29`).
+
+| Hal | Rancangan |
+|---|---|
+| Set uji | 40 lowongan nyata (20 kalibrasi + 20 hold-out), 10 kasus gerbang sintetis, 10 sampel cadangan berlabel; minimal 5 kasus level/kategori "Tidak diketahui"; minimal 4 lowongan Program Pelatihan dengan 3 nama berbeda dan 1 hard negative (`FR-AI-23`) |
+| Menjalankan | Dari web (antrean `evaluation`, per kasus, progres, batal, konfirmasi perkiraan biaya beserta peringatan biaya/mode token, pengaturan dibekukan, lock eksklusif) atau CLI dengan kode, lock, dan perilaku gate yang sama; `--reveal` dan `--debug-dump` hanya CLI (§3.14) |
+| Label | Tiga tingkat (sangat layak / layak / tidak layak), dibuat **sebelum** melihat keluaran |
+| Metrik | Recall dan precision rekomendasi (target ≥90% / ≥80%), precision notifikasi ≥90%, false exclusion ≤5%, kutipan gerbang 100% valid, salah mengecualikan oleh gerbang = 0, "terpenuhi palsu" dihitung terpisah |
+| Ketidakpastian | Interval kepercayaan Wilson dilaporkan; dengan sampel kecil, angka dibaca sebagai indikasi, bukan bukti |
+| Hold-out | Dipakai **sekali per `candidate_key` per `test_set_version` aktif**, dihitung sejak satu hasil kasus hold-out tersimpan (termasuk run yang kemudian dibatalkan/gagal), hanya metrik agregat; `candidate_key` = `version_hash` + `structured_mode` tiap slot + hash prompt + `rules_hash`; menjalankan ulang kandidat sama tidak menambah hitungan; `--reveal` (CLI, atomik) memindahkan kasus ke kalibrasi, menarik pengganti dari cadangan (menolak bila kosong), menaikkan `test_set_version` (hitungan set baru mulai nol), dan dicatat di audit; aplikasi menampilkan kandidat berbeda yang sudah memakai hold-out dan memperingatkan mulai kandidat ke-4 |
+| Release gate | Satu aksi gate = dua run berurutan otomatis dalam satu `gate_group_id` (`pass_no` 1 lalu 2); run kedua `skipped` dan grup gagal bila run pertama gagal; hanya grup lulus yang menulis versi tervalidasi (hash prompt + `version_hash` + `structured_mode` tiap slot + versi aturan + `test_set_version` + metrik + waktu); `eval:run` tanpa flag berperilaku sama termasuk uji injeksi dan stabilitas; `fixtures_hash` dicatat pada run berikutnya setelah `--reveal`; versi live tetap berlaku sampai evaluasi berikutnya dengan set baru |
+| Uji injeksi | ≥20 kasus × 3 run + canary; kegagalan safety menjeda semua notifikasi (`FR-AI-24`) |
+| Stabilitas | Dua run pada input sama; perbedaan di luar toleransi dicatat |
+| Biaya uji | Dicatat; tidak diblokir hard stop operasional |
+| Time-box | Fase perbaikan M5 maksimal 3 minggu; bila belum lulus, notifikasi tetap mati dan pemilik memutuskan langkah berikutnya |
+
+Setiap evaluasi diawali `llm:check` untuk tiap profil yang diuji; hasil dan waktu tes disimpan per profil (`FR-AI-29`, `FR-LLM-13`).
+
+### 8.7 Tes non-fungsional
+
+| Aspek | Cara | Requirement |
+|---|---|---|
+| Kinerja halaman daftar | Ukur waktu buka dengan data MVP (±2 detik) dan cek anggaran bundel; halaman daftar memakai query berindeks dan pagination server | NFR-UX-08, NFR-UX-09, NFR-UX-05 |
+| Responsif | Pemeriksaan manual di HP dan lebar layar kecil pada tiap halaman | NFR-UX-01 |
+| Memori | Pantau pemakaian container selama satu siklus crawl penuh, dan selama satu run evaluasi bersamaan dengan pipeline normal; tidak ada OOM | NFR-OPS-05 |
+| Ketahanan | Matikan container di tengah pekerjaan: lowongan tidak hilang, outbox tidak dobel kirim, lock tertinggal dibersihkan | NFR-OPS-03, FR-NOTIF-14 |
+| Biaya | Ukur biaya ekstraksi (M3) dan analisis (M4) terhadap target ≤US$0,005 per lowongan | NFR-COST-04, 08 |
+| Pemulihan | Restore backup ke instans bersih, periksa login dan jumlah data | NFR-OPS-08 |
+
+### 8.8 Kriteria penerimaan (AC)
+
+| AC (isi: SRS Lampiran B) | Alur | Diverifikasi oleh | Milestone |
+|---|---|---|---|
+| AC-01 | Login, sesi, rate limit, CSRF, `next`, akun pertama, pemulihan | Tes fitur + keamanan (§8.5) | M1 |
+| AC-02 | Tambah sumber → Tes → Aktif; SSRF ditolak; kriteria 0/1–2/≥3 kandidat teruji; tes ulang sumber Aktif gagal jadi peringatan | Tes fitur + integrasi collector dengan server tiruan; uji manual pada satu situs nyata | M2 |
+| AC-03 | Lowongan tampil di daftar dan detail sebagai teks | Tes fitur + XSS + manual | M4 |
+| AC-04 | Profil tidak lengkap menjeda analisis dan notifikasi; "Tidak ada preferensi" dihitung terisi | Tes integrasi waktu efektif + manual | M4 |
+| AC-05 | Notifikasi Sangat Cocok terkirim sekali; plafon wajib dan cadangan operasional; kandidat terlewat tercatat | Tes integrasi outbox + uji nyata di M7 | M7 |
+| AC-06 | Profil LLM valid saat simpan, Tes koneksi per profil, 401 menghentikan panggilan, aplikasi start tanpa profil | Tes unit/integrasi dengan adapter palsu + `llm:check` nyata | M3 |
+| AC-07 | Pengaturan lewat web: daftar acuan (Terapkan), reset kunci, penilaian lanjutan terikat gate, ganti tujuan koneksi, alamat internal ditolak, evaluasi dari web/CLI dengan lock bersama | Tes fitur + integrasi + keamanan (§8.5) | M1–M6 |
+
+### 8.9 Definisi selesai per milestone
+
+| Milestone | Selesai bila |
+|---|---|
+| M1 | AC-01 (termasuk akun pertama dan pemulihan); kerangka pengaturan dan rahasia terenkripsi teruji; CI hijau; deploy VPS berjalan lewat Compose dengan HTTPS; backup harian jalan dan **uji restore berhasil**; bundel dalam anggaran |
+| M2 | AC-02; sandbox Chrome penuh terverifikasi (memori, tanpa unduhan); bila sandbox penuh tidak tersedia, jalur render dinonaktifkan seluruhnya dan hanya fetch statis yang dipakai; tes SSRF hijau; pengguna database collector terbukti tidak dapat membaca `secrets`; collector berjalan tanpa `APP_KEY` (atau memakai kunci terpisah, §9.3) |
+| M3 | AC-06 (profil LLM, Tes koneksi per profil, validasi saat simpan, mode token); biaya/token ekstraksi terukur; adapter dua gaya endpoint lulus tes kontrak |
+| M4 | AC-03, AC-04; biaya analisis terukur; bagian Penilaian lanjutan menghitung ulang tanpa LLM dan mengikat gate; auto-retry `analisis_gagal` per `tahap_gagal` teruji; semua tes `App\Core` hijau |
+| M5 | Release gate lulus (dua run otomatis dalam satu grup, dapat dijalankan dari web atau CLI dengan lock eksklusif), versi tervalidasi tercatat (termasuk `version_hash` + `structured_mode` tiap slot); fixtures 40+10+10 tervalidasi dan hanya CLI yang dapat menulis; uji injeksi dan stabilitas lulus; atau keputusan pemilik setelah time-box |
+| M6 | Dry-run notifikasi: tidak ada dobel kirim (`dedupe_key` unik non-null); outbox berbasis tarik; jendela efektif dan jendela kirim benar; kandidat terlewat tercatat `missed_at`/`missed_reason`; email plain text tanpa HTML; tautan individual ke lowongan asli; pemetaan kode SMTP teruji; plafon wajib default 100 dan cadangan operasional bekerja; Kirim email uji berhasil |
+| M7 | AC-05; notifikasi menyala; runtime monitor global aktif |
+| M8 | Hardening §7.10 selesai; uji restore bulanan terjadwal |
+
+---
+
+## 9. Constraints
+
+### 9.1 Teknis
+
+| Batasan | Dampak pada desain | Sumber |
+|---|---|---|
+| VPS tunggal 2 core, 4 GB RAM, swap 1–2 GB | Lima container dengan batas memori; satu render global; maks 2 sumber paralel; antrean di database tanpa Redis | NFR-OPS-05 |
+| Tanpa jaminan uptime (satu VPS) | Ketersediaan usaha terbaik; pekerjaan tahan restart dan idempoten | NFR-OPS-09 |
+| Render dinamis dari PHP | Kemampuan Chrome headless dalam container diverifikasi di M2; tanpa sandbox penuh jalur render dinonaktifkan dan hanya fetch statis; antarmuka `PageRenderer` memungkinkan penggantian | E17, E45 |
+| MySQL: DDL tidak transaksional | Migrasi kecil; backup sebelum migrasi | E3, §4.8 |
+| Penyedia LLM harus punya keluaran terstruktur dan laporan token | `llm:check` menolak yang tidak mendukung | FR-LLM-05 |
+| Hanya dua gaya endpoint LLM | OpenAI-compatible dan Anthropic-compatible | FR-LLM-01 |
+| Notifikasi email satu arah | Tanpa webhook masuk atau balasan yang diproses; notifikasi hanya keluar | FR-NOTIF-01 |
+| Rahasia di database | Dienkripsi dengan `APP_KEY`; kehilangan `APP_KEY` berarti rahasia diinput ulang | NFR-SEC-18, NFR-OPS-08 |
+| Dependensi berlisensi kompatibel MIT | Tanpa MUI X Pro/Premium | NFR-OPS-04 |
+| Anggaran bundel ±300 KB gz | Pembatasan pustaka front-end; Inertia SSR dimatikan | NFR-UX-08, 09 |
+| Satu pengguna | Tanpa peran, tanpa multi-tenant, tanpa antrean prioritas antar pengguna | FR-AUTH-01 |
+
+### 9.2 Bisnis, regulasi, anggaran, dan jadwal
+
+Batasan bisnis, kepatuhan dan privasi, anggaran, serta fase rilis didefinisikan di SRS (§2.4 Constraints, NFR-COMP, NFR-SEC-13/14, NFR-COST, §3.5, §4.2) dan tidak diulang. Sikap desain terhadap UU PDP ada di §6.9. Pengaman biaya diwujudkan di §3.5 (kuota harian, `PipelineTick`) dan §3.8 (reservasi anggaran). Definisi selesai teknis per milestone ada di §8.9.
+
+### 9.3 Asumsi dan risiko teknis terbuka
+
+Butir terbuka yang menyangkut keputusan pemilik (jumlah website awal, angka default parameter LLM per slot, estimasi durasi milestone) ada di SRS Lampiran C (TBD-01, TBD-03, TBD-06). TBD-02 (tes ulang sumber Aktif), TBD-04 (biaya satu slot berharga), dan TBD-05 (sandbox) ditutup di SRS v1.3.
+
+| Hal | Status |
+|---|---|
+| Chrome headless dari PHP di container | Diverifikasi di M2 |
+| Sandbox Chrome penuh di container | Diverifikasi di M2; bila sandbox penuh tidak tersedia, jalur render dinonaktifkan seluruhnya dan hanya fetch statis yang dipakai, risiko dicatat (SRS TBD-05 ditutup; §6.6) |
+| Collector berjalan tanpa `APP_KEY` | Diverifikasi di M2; bila Laravel mensyaratkannya saat boot, collector memakai `APP_KEY` berbeda yang tidak dapat mendekripsi rahasia |
+| Detail protokol penyedia LLM dan SMTP | Diverifikasi terhadap dokumentasi saat implementasi (M3, M6) |
+| Domain dan DNS | Disiapkan pemilik (SRS DP-04); HTTPS otomatis aktif setelah domain mengarah ke VPS |
+
+---
+
+## 10. Traceability matrix
+
+### 10.1 Cara membaca
+
+Setiap requirement di SRS dipetakan ke **komponen desain**, **bagian SDD** tempat desainnya dijelaskan, dan **cara verifikasi**. Rentang seperti `FR-AUTH-01–09` berarti semua ID dalam rentang itu. Verifikasi: **U** = unit, **I** = integrasi (DB), **F** = fitur (HTTP), **S** = keamanan, **E** = evaluasi AI, **M** = manual/uji nyata, **A** = analisis statis/CI.
+
+### 10.2 Requirement fungsional
+
+| Requirement | Komponen desain | Bagian SDD | Verifikasi |
+|---|---|---|---|
+| FR-AUTH-01–12 | Autentikasi Laravel, kode setup (`user:reset`), sesi DB, middleware | §2.2 UC-01, UC-17, §5.2, §6.2, §6.3 | F, S (AC-01) |
+| FR-LIST-01–14 | Controller daftar, query berindeks, `App\Core` (eligibility), DTO, filter level opsional, badge "Notifikasi terlewat"/"Jenis tidak diketahui" | §2.3–2.4, §5.2, §4.3 | F, U, M (AC-03) |
+| FR-DETAIL-01–12 | Controller detail, `App\Analysis`, DTO, render teks; `tahap_gagal`, alasan `tidak_dapat_dinilai`, dua tanggal acuan berlabel, badge "Notifikasi terlewat" | §2.4, §5.2, §6.5 | F, S, M (AC-03) |
+| FR-JOB-01–17 | Tabel `jobs_posting` (`fields` JSON, `level` enum, `qualifications`, `description`, `published_at`, `salary_text`), `extractions`, `requirements`, `Collection\Normalize` (kata kunci + `match_mode`), daftar acuan di database | §4.3, §4.4, §4.6, §3.9, §5.7 | I, U |
+| FR-PROFILE-01–13 | Controller profil, `profiles`, `profile_entries`, `profile_versions`, hash profil-LLM, `App\Core`, "Tidak ada preferensi" | §2.4, §4.3, §5.2 | F, U, I (AC-04) |
+| FR-SETTINGS-01–16 | `App\Settings`, `App\Reference`, `settings`, `setting_versions`, `reference_list_versions`, `secrets`, rute reset, `ReferenceConfig`, halaman Pengaturan | §2.4, §3.13, §4.3, §4.6, §5.2 | F, I, S (AC-07) |
+| FR-SOURCE-01–19 | `App\Collection\Sources`, `sources` (`butuh_render`), `source_test_results`, `source_url_exclusions`; `TestSourceJob` di antrean collector; `SoftNotFoundRecheckJob`, `LightRecheckJob`; Source Monitor | §2.2 UC-04–06, §3.9, §4.3, §5.2 | F, I, M (AC-02) |
+| FR-AI-01–17 | `App\Extraction`, `App\Analysis`, `App\Core` (prefilter + `ReferenceConfig`, skor, gerbang, coverage, confidence, cap, prioritas `tidak_dapat_dinilai`) | §2.6, §3.6, §3.7, §5.7 | U, E |
+| FR-AI-18 | Ekstraksi `bukan_lowongan`, pengecualian URL | §5.7, §4.3 | I, F |
+| FR-AI-19 | `PipelineTick` + status profil | §3.5, §2.8 | I (AC-04) |
+| FR-AI-20 | Prompt ringkas Bahasa Indonesia; alasan email diturunkan backend dari kalimat pertama `reasoning` maks 200 karakter | §5.7, §3.10 | E, M |
+| FR-AI-21 | Slot `extraction`/`analysis`, profil LLM, `LlmClient`, pengaturan | §3.8, §5.4 | U, I |
+| FR-AI-22 | Pembatas data di prompt, canary, validasi | §6.7 | E, S |
+| FR-AI-23–25, 29 | `App\Evaluation` (web dan CLI, dua tahap dalam satu grup, lock bersama), `FixtureStatus`, `fixture_mutations`, `validated_versions`, `evaluation_runs` (`fixtures_hash`, `test_set_version`), `eval:run` | §3.14, §5.8, §8.6, §4.3, §4.7 | E, M, I |
+| FR-AI-26 | `LlmClient` (retry, circuit breaker), `PipelineTick`, definisi tunggal "Dianalisis terlambat" (`EffectiveTime`) | §3.8, §5.9, §3.10 | U, I |
+| FR-AI-27 | `App\Monitoring`, `MonitorEvaluationJob`, `system_flags` | §3.5, §2.8 | U, I |
+| FR-AI-28 | Dua tanggal acuan (`duration_reference_date`, `age_reference_date`) tersimpan di analisis; `App\Core` | §4.3, §3.7, §5.7 | U |
+| FR-NOTIF-01–18 | `App\Notification`, outbox berbasis tarik, `dedupe_key`, `SendOutboxJob`, `BuildDigestJob`, `job_notification_state`, mailer email SMTP | §2.7, §3.10, §5.5, §4.3 | U, I, M (AC-05) |
+| FR-COLLECT-01–19 | `App\Collection`, `CrawlSourceJob`, `FetchDetailJob`, `SoftNotFoundRecheckJob`, `LightRecheckJob`, `TestSourceJob`, lock, `PipelineTick`, status detail, `tahap_gagal` | §3.5, §3.9, §3.6, §4.3, §5.3 | I, U, M (AC-02) |
+| FR-LLM-01–18 | `App\Llm`, `llm_profiles` (`last_test_ok` per profil, `structured_mode`), `llm_slot_assignments`, `secrets`, antrean `evaluation`, `evaluation_lock`, `llm:check`, `llm_calls` (`profile_id`, `evaluation_run_id`), mode token | §3.8, §3.14, §5.4, §5.8, §5.9 | U, I, M (AC-06, AC-07) |
+| AC-01–07 | Seluruh alur utama | §2.10, §8.8 | F, I, M |
+
+### 10.3 Requirement non-fungsional
+
+| Requirement | Komponen desain | Bagian SDD | Verifikasi |
+|---|---|---|---|
+| NFR-SEC-01 | Hash kredensial di database, kode setup | §6.2 | F |
+| NFR-SEC-02 | Sesi DB, logout, ganti password mengakhiri sesi | §6.2 | F, S |
+| NFR-SEC-03 | Caddy (HTTPS otomatis), HSTS | §6.3, §7.2–7.4 | M |
+| NFR-SEC-04 | Rate limit login | §6.2 | F, S |
+| NFR-SEC-05, 06 | Data minimal pada form profil; alamat penerima email di pengaturan Email (web), bukan data profil | §6.4, §4.3, §5.2 | F |
+| NFR-SEC-07 | Payload LLM minim | §6.4, §5.7 | U, E |
+| NFR-SEC-08 | Rahasia terenkripsi dan write-only di database; kredensial infrastruktur di environment per container | §6.8, §7.6 | A, S |
+| NFR-SEC-09 | Kontrol prompt injection | §6.7 | E, S |
+| NFR-SEC-10 | Log JSON tanpa isi sensitif | §3.12, §6.4 | S |
+| NFR-SEC-11, 12 | CSRF, redirect relatif | §6.3 | F, S |
+| NFR-SEC-13 | Kebijakan penyedia LLM (tanggung jawab pemilik) | §6.4, §6.9 | M (dokumentasi) |
+| NFR-SEC-14 | `PurgeRetentionJob`, cascade data turunan | §3.5, §4.8, §6.4 | I |
+| NFR-SEC-15 | Anti-SSRF di `PageFetcher`/`PageRenderer` | §5.3, §6.6 | S (AC-02) |
+| NFR-SEC-16 | Render teks, CSP, sandbox browser; tanpa sandbox penuh jalur render dinonaktifkan | §6.5, §6.6 | S, A |
+| NFR-SEC-17 | Resource/DTO ke halaman | §5.2, §6.3 | F, S |
+| NFR-SEC-18 | Pengaman rahasia, aturan alamat LLM/SMTP, pengguna database collector terbatas | §3.13, §6.6, §6.8 | S, I |
+| NFR-COMP-01–03 | `RobotsPolicy`, kesopanan, tanpa melewati autentikasi | §5.3, §6.6, §6.9 | I, M |
+| NFR-AI-01–05 | Rincian per requirement, snapshot profil, `validated_versions`, validasi kutipan | §3.7, §4.3, §5.7, §8.6 | U, E |
+| NFR-COST-01–08 | Prefilter, cache, kuota, reservasi anggaran, mode token (harga belum lengkap), `llm_calls`, `ai_job_usage_days` | §3.5, §3.8, §5.9, §9.2 | U, I, E |
+| NFR-UX-01–09 | React + MUI responsif, pagination server, banner, anggaran bundel | §2.3–2.4, §5.2, §8.4, §8.7 | F, M, A |
+| NFR-OPS-01–03 | Docker Compose, Caddy, Tailscale opsional, isolasi per sumber | §7.1–7.4, §3.9 | M, I |
+| NFR-OPS-04 | Lisensi MIT, dependensi kompatibel | §6.9, §6.10 | A |
+| NFR-OPS-05 | Batas memori container, satu render global | §3.4, §7.3, §7.9 | M |
+| NFR-OPS-06, 07 | Runtime monitor global; status operasional turunan (bukan toggle); kunci episode pesan operasional | §2.8–2.9, §3.5, §3.10 | U, I |
+| NFR-OPS-08 | Backup harian terenkripsi, uji restore, `APP_KEY` di password manager | §7.7 | M |
+| NFR-OPS-09 | Healthcheck dan `/health` tanpa login (juga pengecualian FR-AUTH-03), restart, log dengan ID | §5.2, §6.3, §7.8 | F, M |
+
+### 10.4 Aturan bisnis
+
+| Requirement | Komponen desain | Bagian SDD | Verifikasi |
+|---|---|---|---|
+| BR-01, BR-02, BR-10, BR-12, BR-24 | `App\Core` (confidence, umur, gerbang, penyebut, cap peran) | §2.6, §3.7 | U, E |
+| BR-03, BR-06, BR-13, BR-14, BR-19 | `NotificationRules`, outbox, versi profil | §2.7, §3.10 | U, I |
+| BR-04, BR-08, BR-22 | Scheduler hanya sumber Aktif; Tes sumber tanpa simpan/LLM; status `tidak_diketahui` | §3.5, §3.9, §5.2 | I, F |
+| BR-05, BR-09, BR-25 | Hash profil-LLM, payload minim, profil tidak lengkap | §4.3, §2.8, §5.7 | U, I |
+| BR-07 | Kedaluwarsa (deadline, 404/410, soft-404, absensi) | §3.5, §3.9 | I |
+| BR-11 | Prefilter di `App\Core` | §3.7 | U, E |
+| BR-15, BR-16, BR-17, BR-21 | Evaluasi, release gate, pause kualitas, tingkat pengaturan M/S/D/T | §8.6, §2.8 | E |
+| BR-18 | Plain text, URL LLM dibuang, tanpa link preview | §5.5, §6.5, §6.7 | U, S |
+| BR-20 | Runtime monitor global | §2.8, §3.5 | I |
+| BR-23 | Duplikat URL (`duplicate_of`) | §3.3, §4.3 | I |
+| BR-26 | Jeda biaya hanya menghentikan panggilan LLM | §2.8, §3.10 | I |
+| BR-27, BR-28, BR-29 | `SecretWriter`/`SecretReader`, `SensitiveChangeGuard`, `GateEvaluator` (tingkat S), tingkat T di kode | §3.13, §6.8 | I, S |
+
+### 10.5 Catatan cakupan
+
+- **NFR-TECH-01** dipenuhi oleh §3.11, model LLM dipatok dengan ID tetap per profil (§3.8, §4.3), evaluasi dari web atau CLI (§3.14, §5.8), dan Lampiran A (E1–E46).
+- Item **Ditunda** (SRS §3.5.2) tetap tercantum di matriks (mis. `FR-SOURCE-18`, `FR-LLM-16`; paket preset dari `FR-SETTINGS-11` tetap ditunda) dengan catatan "ditunda"; desainnya hanya menyiapkan titik ganti (antarmuka dan config).
+
+---
+
+## Lampiran A. Log keputusan arsitektur
+
+Keputusan hasil sesi System Architecture & Engineering. Bila ada keputusan yang digantikan, yang berlaku adalah yang terbaru.
+
+| ID | Topik | Keputusan | Bagian SDD |
+|---|---|---|---|
+| E1 | Jumlah container | Lima: Caddy, web, collector, worker, MySQL | §3.4, §7.3 |
+| E2 | Bentuk halaman | Server-rendered; **digantikan E16** (Inertia/React). Risiko kecepatan ditutup anggaran bundel E22 | §3.11 |
+| E3 | Database | MySQL di container sendiri | §3.11, §4 |
+| E4 | CI/CD | GitHub Actions → GHCR; deploy manual; dua image | §7.5 |
+| E5 | HTTPS | Caddy | §7.2–7.4 |
+| E6 | Inti penilaian | `App\Core` murni di dalam monolit | §3.7 |
+| E7 | MySQL | MySQL resmi 8.4 LTS | §4.1 |
+| E8 | Antar-proses | Antrean database + scheduler; **dirinci oleh E20** | §3.5 |
+| E9 | Framework | Laravel | §3.11 |
+| E10 | Akses data | Eloquent + query builder; migrasi kecil; **dirinci oleh E20** | §4.1, §4.8 |
+| E11 | Config | Berkas config; **digantikan E18, lalu E32** | §4.6 |
+| E12 | CLI evaluasi | Di VPS lewat `docker compose run`; fixtures di volume; hasil di DB; **diperluas E33** (evaluasi juga dari web) | §5.8, §8.6 |
+| E13 | Backup | Cron host → container sekali jalan → age → S3 | §7.7 |
+| E14 | Pilihan konvensional | Disetujui; **sebagian dirinci E20** | §3.12 |
+| E15 | Lisensi | MIT | §1, §6.9 |
+| E16 | Front-end | Inertia + React + TypeScript + Material UI | §3.11 |
+| E17 | Bahasa collector | Seluruhnya PHP; Chrome dari PHP di balik `PageRenderer` | §3.9 |
+| E18 | Format config | File config Laravel + daftar acuan YAML/JSON berversi; rahasia di environment; **digantikan E32** | §4.6 |
+| E19 | Container web | Caddy + PHP-FPM | §7.3 |
+| E20 | Konvensi Laravel | Antrean DB dua nama, scheduler di worker, Eloquent/query builder, dsb. | §3.5, §3.12, §4.1 |
+| E21 | Aset front-end | Disalin ke image Caddy dan disajikan Caddy | §7.3 |
+| E22 | Anggaran bundel | ±300 KB gz JS awal halaman daftar, dicek di CI | §8.4 |
+| E23 | Aturan front-end | DTO ke halaman, tanpa `dangerouslySetInnerHTML`, polling, SSR mati, Vitest | §5.2, §6.5 |
+| E24 | Prinsip data | Satu baris per persyaratan; analisis append-only; snapshot profil; purge 6 bulan | §4.1 |
+| E25 | Modul dan CLI | Tata letak modul + daftar perintah | §3.3, §5.8 |
+| E26 | Memori container | MySQL ±768 MB, collector ±1,2 GB, web ±384 MB, worker ±512 MB (sejak E33), Caddy ±64 MB, swap | §7.9 |
+| E27 | Banyak proses per container | Supervisor dengan restart berkala | §3.4 |
+| E28 | Paralelisme collector | Dua proses; lock di DB dengan heartbeat per langkah | §3.9 |
+| E29 | Akun tunggal | Dari environment lewat `user:sync`; sesi di DB; **digantikan E34** | §6.2 |
+| E30 | Konvensi lanjutan | Disetujui | §3.12 |
+| E31 | Kanal notifikasi | Email lewat mailer Laravel (SMTP sebagai transport acuan), menggantikan Telegram; **diperluas E41** (SMTP satu-satunya transport MVP). Alasan: preferensi pemilik. Trade-off diterima: push kurang instan, risiko spam, penyedia email sebagai dependensi | §3.10, §5.5 |
+| E32 | Pengaturan | Default di kode, override di database lewat web, versi append-only, empat tingkat M/S/D/T; hanya kredensial infrastruktur di environment; **diperluas E42, E46** (daftar acuan berversi, reset, mode token, plafon wajib) | §3.13, §4.3, §4.6 |
+| E33 | Evaluasi dari web | Antrean `evaluation` (satu proses), per kasus, pengaturan dibekukan, konfirmasi perkiraan biaya, hitungan pemakaian hold-out; `--reveal` dan `--debug-dump` tetap CLI; worker ±512 MB; **diperluas E38, E39** (dua tahap dalam satu grup, lock bersama, fixtures CLI-only) | §3.14, §8.6 |
+| E34 | Akun | Dibuat lewat kode setup di log; `user:reset` untuk pemulihan; hash argon2id di database; konfirmasi password untuk aksi sensitif | §6.2 |
+| E35 | Pengaman rahasia dan tujuan koneksi | Enkripsi `APP_KEY`, write-only, input ulang rahasia saat tujuan diganti, `ALLOW_LOCAL_ENDPOINTS` (LLM dan SMTP), tiga pengguna database, collector tanpa `APP_KEY` | §6.6, §6.8 |
+| E36 | Tautan email | Individual ke URL lowongan asli yang tersimpan; digest dan operasional ke `APP_URL` | §3.10, §5.5 |
+| E37 | Jenis lowongan | "Management Trainee" menjadi Program Pelatihan; kata kunci di daftar acuan (database); prioritas atas Fresh Graduate; **diperluas E42, E43** (`match_mode`, `level`, `fields`) | §4.4, §5.7 |
+| E38 | Gate dua tahap dan lock evaluasi | Satu aksi gate = dua run berurutan otomatis dalam satu `gate_group_id` (`pass_no` 1–2); run kedua `skipped` dan grup gagal bila run pertama gagal; hanya grup lulus menulis `validated_versions`. Lock eksklusif `evaluation_lock` bersama web dan CLI (`holder`, heartbeat 30 dtk, TTL 5 mnt, `LockSweeperJob`); `eval:run` tanpa flag berparitas dengan gate web | §3.14, §4.3, §4.8, §5.2, §5.8 |
+| E39 | Identitas kandidat dan fixtures | `version_hash` tanpa `structured_mode`; `structured_mode` per slot disimpan di run dan versi tervalidasi, dibandingkan `GateEvaluator`, masuk `candidate_key` (bersama `version_hash` tiap slot, hash prompt, `rules_hash`). Hold-out dihitung sekali per `candidate_key` per `test_set_version` aktif sejak satu hasil kasus tersimpan. Fixtures 40+10+10 dengan komposisi dan label lengkap (`FixtureStatus`); hanya CLI yang menulis, worker read-only; `--reveal` atomik (file sementara lalu rename), menarik cadangan, menolak bila kosong, menaikkan `test_set_version`, audit `fixture_mutations`, `fixtures_hash` dicatat run berikutnya | §3.14, §4.3, §4.7, §4.8, §6.8 |
+| E40 | Outbox berbasis tarik | Transaksi analisis hanya menyimpan hasil dan state kandidat (`job_notification_state`); `SendOutboxJob` menarik kandidat teratas dan membuat outbox individual; `BuildDigestJob` menyusun digest dari sisa kandidat. Satu run = satu eksekusi `SendOutboxJob` (maks 10 individual, skor tertinggi dulu); jendela kirim = `min(penutupan jendela kandidat, eligible_at + 24 jam)`; kandidat terlewat dicatat `missed_at`/`missed_reason`. `dedupe_key` unik non-null (`job:{id}:individual:first`, `job:{id}:individual:upgrade`, `digest:{tanggal_WIB}`, `operational:{episode_key}`); `window_id` informasional; N digest default 10 (rentang 1–50) | §3.10, §4.3, §4.8, §5.5 |
+| E41 | Email dan notifikasi | SMTP satu-satunya transport MVP; pemetaan kode SMTP (421/450/451/452 + timeout/koneksi → retry 5× lalu tunda; 530/534/535/538 → jeda kanal + banner/log; 550–554 dan 5xx lain → gagal + alert tanpa jeda kanal). `notify.daily_cap` wajib default 100 (rentang 1–1000, tidak dapat dikosongkan), cadangan operasional default 10 (≤ plafon); status `notifications.operational` turunan, bukan toggle; kunci episode operasional; ambang `max(threshold, 80)` bila `job_type` atau `level` `tidak_diketahui` (diterapkan sekali); badge "Level tidak diketahui"/"Jenis tidak diketahui"; alasan email dari kalimat pertama `reasoning` maks 200 karakter; definisi tunggal "Dianalisis terlambat" dan "Notifikasi terlewat" terpisah | §3.10, §5.5, §4.3, §2.8 |
+| E42 | Daftar acuan dan prefilter | Terapkan menulis item + baris append-only `reference_list_versions` (snapshot + hash) dan memindahkan `reference_state.applied_version`/`applied_hash`; ekstraksi/analisis mencatat versi + hash; `match_mode` kata kunci Program Pelatihan dengan inferensi awal UI, backend memakai mode tersimpan; `ReferenceConfig` (`target_fields`, `related_codes`, versi) diberikan ke prefilter; impor YAML ke draf; perubahan daftar ekstraksi memicu ekstraksi ulang + auto-retry tahap `ekstraksi`, kata kunci hanya penentuan ulang jenis + prefilter; tidak mematikan notifikasi lowongan | §3.7, §3.13, §4.3, §4.6, §4.8, §5.7, §5.10 |
+| E43 | Data lowongan dan analisis | `jobs_posting.fields` JSON array, `level` enum resmi, `qualifications` array `persyaratan[].teks`, `description` teks bersih collector, `published_at`, `salary_text`, `tahap_gagal`; `analyses` menyimpan `duration_reference_date` (tanggal analisis) dan `age_reference_date` (`published_at` bila ada, selain itu tanggal analisis); `not_assessable_reason` tunggal dengan prioritas `teks_pendek` → `tanpa_requirement` → `requirement_kurang` → `coverage_rendah` (`teks_pendek` diperiksa sebelum ekstraksi tanpa LLM); auto-retry `analisis_gagal` per tahap, reset `validation_failure_count` hanya pada auto-retry perubahan versi; retry manual satu percobaan tambahan tanpa reset | §4.3, §4.4, §2.5, §5.7 |
+| E44 | Pemisahan ekstraksi dan analisis | `is_ambiguous`, `scope` (`umum`/`spesifik`), `gate_strictness` (`tegas`/`lunak`) dikeluarkan tahap ekstraksi; analisis hanya status + bukti per requirement. Requirement gerbang dievaluasi untuk eligibility tetapi dikeluarkan dari skor, coverage, dan syarat minimal 2 requirement; `nilai_peran` bukan requirement; soft skill = kategori `lainnya` berbobot 1 (3 bila wajib) | §2.6, §3.7, §4.3, §5.7, §8.3 |
+| E45 | Collector, render, status, dan Tes sumber | Tidak pernah render tanpa sandbox penuh; bila tidak tersedia di produksi, jalur render dinonaktifkan seluruhnya dan hanya fetch statis; sumber `butuh_render` gagal dengan alasan butuh render; teks statis <300 karakter dari sumber lain → `tidak_dapat_dinilai` alasan `teks_pendek` tanpa LLM; pemicu render = daftar tetap di kode (case-insensitive). Urutan status detail baru: deadline < hari ini WIB → `kedaluwarsa`, soft-404 pertama → `tidak diketahui`, selain itu `aktif` (deadline hari ini tetap `aktif` sampai 23:59 WIB); `SoftNotFoundRecheckJob` fetch langsung URL untuk semua jenis sumber (≤6 jam dalam jendela, 3 hari di luar), `LightRecheckJob` 14 hari hanya sumber normal tanpa deadline (maks 20/sumber/run). `TestSourceJob` di antrean collector dengan `source_locks`/`render_lock`/slot paralel yang sama, ditolak tanpa menunggu bila sumber sedang di-crawl, crawl terjadwal saat tes ditunda ke siklus berikutnya; kriteria 0/1–2/≥3 kandidat; tes ulang gagal sumber Aktif jadi peringatan tanpa reset baseline/hitungan, sumber baru gagal → Bermasalah | §2.5, §3.5, §3.9, §4.3, §5.3, §5.10 |
+| E46 | Pengaturan, LLM, dan operasional | Reset `DELETE /settings/{bagian}/{key}` menghapus override dan menulis versi baru; mode token (harga kedua slot tidak lengkap): tanpa biaya untuk slot itu, ambang biaya nonaktif, kuota efektif 100, token tetap dicatat, banner permanen menyebut slot; Tes koneksi/`llm:check` satu panggilan kecil per profil yang diuji, `last_test_ok` per profil dan kembali "belum diuji" bila model/endpoint/kunci berubah; `llm_calls` menambah `profile_id` dan `evaluation_run_id`; "Tidak ada preferensi" dihitung terisi per dimensi; `settings` hanya tingkat M/S; port SMTP masuk pemicu konfirmasi password; `SecretReader` hanya worker + CLI | §3.8, §3.13, §4.3, §5.2, §5.5, §5.8, §5.9, §6.8 |
+
+---
+
+## Lampiran B. Perubahan
+
+### B.1 Perubahan v0.4
+
+Ringkasan penyelarasan SDD terhadap `srs.md` v1.3 (SRS Lampiran D.6). Bila ada beda, D.6 SRS berlaku.
+
+| # | Perubahan | Bagian SDD |
+|---|---|---|
+| 1 | Evaluasi gate dua tahap otomatis dalam satu grup (`gate_group_id`, `pass_no`); hanya grup lulus menulis `validated_versions`; lock evaluasi eksklusif `evaluation_lock` bersama web/CLI (heartbeat 30 dtk, TTL 5 mnt, `LockSweeperJob`); `eval:run` tanpa flag berparitas dengan gate web | §3.14, §4.3, §4.8, §5.2, §5.8, §8.6 |
+| 2 | `version_hash` tanpa `structured_mode`; `structured_mode` per slot disimpan di run/versi tervalidasi, dibandingkan `GateEvaluator`, masuk `candidate_key`; perubahan `structured_mode` membuat evaluasi usang dan mematikan notifikasi lowongan | §3.8, §3.13, §4.3, §5.2, §5.7 |
+| 3 | Hold-out dihitung sekali per `candidate_key` per `test_set_version` aktif sejak satu hasil kasus tersimpan (termasuk run batal/gagal); `--reveal` atomik menaikkan `test_set_version`, menarik cadangan, menolak bila habis, audit `fixture_mutations`; `fixtures_hash` dicatat run berikutnya; versi live tetap berlaku sampai evaluasi berikutnya | §3.14, §4.3, §4.8, §5.2 |
+| 4 | Fixtures 40 nyata (20 kalibrasi + 20 hold-out) + 10 sintetis + 10 cadangan; komposisi minimal 5 "Tidak diketahui", 4 Program Pelatihan (3 nama + 1 hard negative), label lengkap (`FixtureStatus`); worker read-only, hanya CLI yang menulis; peringatan biaya sebelum evaluasi | §3.14, §4.7, §5.2, §5.10, §6.8, §7.3 |
+| 5 | Outbox berbasis tarik: transaksi analisis tidak menulis outbox; `SendOutboxJob` maks 10 individual/run (skor tertinggi dulu), kelebihan ke digest; jendela kirim `min(penutupan jendela kandidat, eligible_at + 24 jam)`; `missed_at`/`missed_reason` + badge "Notifikasi terlewat"; `dedupe_key` unik non-null, `window_id` informasional; N digest default 10 (1–50) | §2.4, §2.8, §3.10, §4.3, §4.8, §5.2, §5.5 |
+| 6 | SMTP satu-satunya transport MVP + pemetaan kode (421/450/451/452, 530/534/535/538, 550–554 & 5xx lain); plafon harian wajib default 100 (1–1000), cadangan 10; status `notifications.operational` turunan; kunci episode operasional; ambang `max(threshold, 80)` untuk jenis/level tidak diketahui (sekali); badge "Level tidak diketahui"/"Jenis tidak diketahui"; alasan email dari kalimat pertama `reasoning` maks 200 karakter; definisi tunggal "Dianalisis terlambat" | §3.10, §4.3, §5.5, §5.9, §2.8, §2.4 |
+| 7 | `reference_list_versions` append-only (snapshot + hash); `reference_state.applied_version`/`applied_hash`; `match_mode` kata kunci + inferensi UI; `ReferenceConfig` ke prefilter; impor YAML ke draf; perubahan daftar ekstraksi memicu re-ekstraksi + auto-retry tahap `ekstraksi`, kata kunci hanya jenis + prefilter | §3.7, §3.13, §4.3, §4.6, §4.8, §5.2, §5.7, §5.10 |
+| 8 | `jobs_posting.fields` JSON array, `level` enum resmi, `qualifications`, `description`, `published_at`, `salary_text`, `tahap_gagal`; `analyses` dua tanggal acuan (`duration_reference_date`, `age_reference_date`); `not_assessable_reason` tunggal dengan prioritas (`teks_pendek` sebelum ekstraksi tanpa LLM); auto-retry `analisis_gagal` per tahap, retry manual tanpa reset; `llm_calls` menambah `profile_id` dan `evaluation_run_id` | §2.4, §2.5, §2.8, §3.10, §4.3, §4.4, §5.7 |
+| 9 | Ekstraksi mengeluarkan `is_ambiguous`, `scope`, `gate_strictness`; analisis hanya status + bukti; requirement gerbang keluar dari skor/coverage/syarat minimal 2; `nilai_peran` bukan requirement; soft skill kategori `lainnya` berbobot 1 (3 bila wajib) | §2.6, §3.7, §4.3, §5.7, §8.3 |
+| 10 | Render tidak pernah tanpa sandbox penuh; bila tidak tersedia jalur render dinonaktifkan (sumber `butuh_render` gagal dengan alasan butuh render, teks statis <300 karakter → `teks_pendek` tanpa LLM); pemicu render daftar tetap di kode; urutan status detail baru (deadline → soft-404 → aktif); `SoftNotFoundRecheckJob` semua jenis sumber, `LightRecheckJob` 14 hari; `TestSourceJob` di antrean collector (lock/slot sama, tolak saat crawl, crawl tertunda bila tes berjalan), kriteria 0/1–2/≥3 kandidat; tes ulang sumber Aktif gagal jadi peringatan; TBD-02/04/05 ditutup | §2.5, §2.8, §3.5, §3.9, §4.3, §5.3, §5.10, §6.6, §8.3, §8.9 |
+| 11 | Mode token (harga satu slot belum lengkap); Tes koneksi/`llm:check` per profil dengan reset "belum diuji"; `DELETE /settings/{bagian}/{key}` menulis versi baru; `settings` hanya tingkat M/S; port SMTP masuk pemicu konfirmasi; "Tidak ada preferensi" dihitung terisi per dimensi | §3.8, §3.13, §4.3, §5.2, §5.5, §5.8, §5.9 |
+| 12 | Editorial dan matriks: rujukan SRS v1.3, AC-01–AC-07, pengecualian `/setup` di §8.5 dan §6.3, NFR-SEC-02 tanpa "sidik jari", NFR-TECH-01 model per profil + evaluasi web/CLI, lampiran keputusan E38–E46 dan perluasan E31–E33/E37, §9.3 tanpa TBD-05, §10.5 | §1.2, §1.5–1.6, §2.4, §5.2, §5.8, §6.3, §8.5, §9.3, §10, Lampiran A |
+
+### B.2 Perubahan v0.3 (riwayat)
+
+Ringkasan penyelarasan SDD terhadap SRS v1.2 (SRS Lampiran D.3 dan D.4). Bila ada beda, D.4 SRS berlaku.
+
+| # | Perubahan | Bagian SDD |
+|---|---|---|
+| 1 | Kanal notifikasi Telegram menjadi email (mailer, SMTP acuan); outbox tanpa `part_no`; plafon harian; tautan individual ke lowongan asli | §2, §3.10, §4.3, §5.5, §5.9, §7 |
+| 2 | Jenis lowongan "Management Trainee" menjadi Program Pelatihan; kata kunci di daftar acuan | §4.4, §4.6, §5.7, §8.3, §8.6 |
+| 3 | Pengaturan di web: modul `App\Settings`, tingkat M/S/D/T, versi append-only, rahasia terenkripsi | §3.13, §4.3, §4.6, §6.8 |
+| 4 | Profil LLM dan slot; evaluasi dari web; antrean `evaluation` | §3.8, §3.14, §5.2, §8.6 |
+| 5 | Akun lewat kode setup; `user:reset`; konfirmasi password | §5.2, §5.8, §6.2 |
+| 6 | Pengaman tujuan koneksi, `ALLOW_LOCAL_ENDPOINTS`, tiga pengguna database | §6.6, §6.8, §7.3 |
+| 7 | Memori worker ±512 MB; total ±2,9 GB | §3.4, §7.3, §7.9 |
+| 8 | Keputusan baru E31–E37; E11, E12, E18, E29 digantikan atau diperluas | Lampiran A |
