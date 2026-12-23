@@ -1,9 +1,9 @@
 # Loker Hunter — Software Requirements Specification (SRS)
 
-> **Versi:** 1.9 (draft)
+> **Versi:** 2.0
 > **Tanggal:** 2026-12-23
-> **Status:** Dokumen requirement resmi proyek, sumber kebenaran tunggal untuk "apa" yang harus dilakukan sistem. Rincian desain ada di `sdd.md` v0.10.
-> **Dokumen pasangan:** `sdd.md` v0.10 (Software Design Document) menjelaskan **bagaimana** requirement di dokumen ini dipenuhi. `CHANGELOG.md` memuat riwayat keputusan dan perubahan.
+> **Status:** Dokumen requirement resmi proyek, sumber kebenaran tunggal untuk "apa" yang harus dilakukan sistem. Rincian desain ada di `sdd.md` v0.11.
+> **Dokumen pasangan:** `sdd.md` v0.11 (Software Design Document) menjelaskan **bagaimana** requirement di dokumen ini dipenuhi. `CHANGELOG.md` memuat riwayat keputusan dan perubahan.
 > **Lisensi proyek:** MIT.
 
 ## Daftar isi
@@ -52,7 +52,7 @@ Dokumen ini menetapkan **apa** yang harus dilakukan dan dipenuhi oleh Loker Hunt
 
 **Termasuk (MVP)**
 
-- Web app single-user dengan verifikasi dua faktor (TOTP) yang aktif secara default saat `/setup` dan dapat dilewati.
+- Web app single-user dengan verifikasi dua faktor yang dapat diaktifkan dari Pengaturan → Akun lewat Fortify.
 - Pengumpulan lowongan dari halaman career yang didaftarkan manual.
 - Ekstraksi, matching, dan analisis AI dengan penjelasan wajib.
 - Notifikasi email satu arah lewat penyedia email (SMTP) pilihan pemilik.
@@ -95,7 +95,7 @@ Istilah domain ada di **Lampiran A**. Istilah desain (mis. inti penilaian, outbo
 
 ### 1.6 Referensi dan pembagian peran dokumen
 
-**Referensi:** `sdd.md` v0.10; `CHANGELOG.md` (riwayat perubahan); panduan struktur SRS dari Perforce (*How to Write a Software Requirements Specification (SRS) Document*).
+**Referensi:** `sdd.md` v0.11; `CHANGELOG.md` (riwayat perubahan); panduan struktur SRS dari Perforce (*How to Write a Software Requirements Specification (SRS) Document*).
 
 **Pembagian kepemilikan** agar tidak ada duplikasi antara SRS dan SDD:
 
@@ -143,10 +143,10 @@ Istilah domain ada di **Lampiran A**. Istilah desain (mis. inti penilaian, outbo
 | Daftar acuan dan kata kunci Program Pelatihan | FR-SETTINGS-10, FR-JOB-05 |
 | Jenis dan level lowongan | FR-JOB-02, FR-JOB-05 |
 | Hak akses dan sesi | FR-AUTH-03, FR-AUTH-05, FR-AUTH-09 |
-| Alur `/setup` tertunda dan pendaftaran TOTP | FR-AUTH-10, FR-AUTH-12, FR-AUTH-13 |
-| Pembatas tahap TOTP | FR-AUTH-09, FR-AUTH-13 |
+| Alur `/setup` | FR-AUTH-10, FR-AUTH-12 |
+| Pembatas `/two-factor-challenge`, `/setup`, `/user/confirm-password` | FR-AUTH-09 |
 | Skema YAML daftar acuan | FR-SETTINGS-11 |
-| Verifikasi dua faktor (TOTP) dan kode pemulihan | FR-AUTH-13 |
+| Verifikasi dua faktor dan kode pemulihan (Fortify) | FR-AUTH-11, FR-AUTH-13 |
 | Anti-SSRF tingkat aplikasi dan aturan alamat | NFR-SEC-15 (alamat LLM/SMTP: NFR-SEC-18) |
 | Data terstruktur JSON-LD dan prioritas field | FR-COLLECT-21 |
 | Akses pengumpul ke pengaturan dan payload job | FR-SETTINGS-13, FR-COLLECT-18 |
@@ -201,7 +201,7 @@ Pemilik adalah pencari kerja yang memantau banyak perusahaan, membuka link dari 
 | US-12 | mengganti model atau penyedia LLM dengan aman | FR-LLM-01–18 |
 | US-13 | data pribadi saya diminimalkan dan aman | NFR-SEC-05–17 |
 | US-14 | tahu bila ada yang bermasalah (sumber, biaya, AI, kanal email) | FR-NOTIF-15, NFR-UX-06, FR-SETTINGS-08, 09 |
-| US-15 | mengatur semua preferensi dan koneksi dari halaman web tanpa menyentuh server | FR-SETTINGS-02, 10–16, FR-LLM-02, 11, 17, FR-AUTH-10–12 |
+| US-15 | mengatur semua preferensi dan koneksi dari halaman web tanpa menyentuh server | FR-SETTINGS-02, 10–16, FR-LLM-02, 11, 17, FR-AUTH-11, 12 |
 
 ### 2.3 Assumptions and Dependencies
 
@@ -218,7 +218,7 @@ Pemilik adalah pencari kerja yang memantau banyak perusahaan, membuka link dari 
 | AS-07 | Antarmuka berbahasa Indonesia dan waktu WIB (NFR-UX-07). |
 | AS-08 | Daftar acuan (bidang, wilayah, jurusan, sertifikasi) dan kata kunci Program Pelatihan dikelola lewat halaman web Pengaturan dengan nilai default dari kode (FR-SETTINGS-10, 11). |
 | AS-09 | Pemilik menyiapkan pengiriman email yang andal di sisi penyedia: verifikasi domain pengirim, SPF/DKIM/DMARC, dan pengaturan pelacakan open/click yang dinonaktifkan. Ini prasyarat pemilik yang dijelaskan di dokumentasi deployment, bukan requirement sistem (FR-NOTIF-13, 18). |
-| AS-10 | Pemilik menyimpan kunci aplikasi dan kunci privat enkripsi backup di password manager di luar VPS; tanpa kunci aplikasi, rahasia di database (termasuk rahasia TOTP) tidak dapat dipulihkan dari backup dan harus diinput ulang (NFR-OPS-08, FR-AUTH-13). |
+| AS-10 | Pemilik menyimpan kunci aplikasi dan kunci privat enkripsi backup di password manager di luar VPS; tanpa kunci aplikasi, rahasia di database (termasuk rahasia dan kode pemulihan verifikasi dua faktor) tidak dapat dipulihkan dari backup dan harus diinput ulang (NFR-OPS-08, FR-AUTH-13). |
 
 **Ketergantungan eksternal**
 
@@ -256,19 +256,19 @@ Asumsi teknis dan risiko implementasi (mis. kemampuan peramban headless di conta
 
 | ID | Requirement | Prio | Cfg |
 |---|---|---|---|
-| FR-AUTH-01 | Sistem harus menyediakan halaman login untuk satu akun tunggal: password; bila TOTP aktif, login dilanjutkan dengan kode TOTP atau kode pemulihan (FR-AUTH-13). Bila TOTP belum aktif, login selesai setelah password benar tanpa langkah TOTP. | MVP | — |
-| FR-AUTH-02 | Akun tunggal harus dibuat sekali lewat layar pembuatan akun yang dilindungi kode setup sekali pakai (FR-AUTH-10). Pendaftaran TOTP aktif secara default dan dapat dilewati sebelum rahasia TOTP dibuat; jalur TOTP menampilkan rahasia TOTP dan 10 kode pemulihan sekali, sedangkan jalur lewati langsung membuat akun aktif tanpa TOTP dan tanpa kode pemulihan. TOTP dapat diaktifkan kemudian dari Pengaturan → Akun (FR-AUTH-11, FR-AUTH-13). Kredensial disimpan di database, bukan di environment. Sistem tidak boleh menyediakan registrasi lain. | MVP | — |
-| FR-AUTH-03 | Semua halaman selain halaman dan langkah login (password, lalu TOTP atau kode pemulihan bila TOTP aktif; FR-AUTH-13) harus memerlukan sesi terautentikasi. Pengecualian hanya dua: pemeriksaan kesehatan (NFR-OPS-09) yang hanya mengembalikan status ok/gagal tanpa data apa pun, dan layar pembuatan akun yang hanya aktif selama belum ada akun atau selama pemulihan akses berlangsung (FR-AUTH-10, 12). | MVP | — |
+| FR-AUTH-01 | Sistem harus menyediakan halaman login untuk satu akun tunggal: username dan password lewat Fortify. Bila verifikasi dua faktor sudah terkonfirmasi (`users.two_factor_confirmed_at` terisi), Fortify melanjutkan ke `/two-factor-challenge` yang menerima kode TOTP atau satu kode pemulihan (FR-AUTH-13). Bila belum terkonfirmasi, login selesai setelah password benar tanpa langkah tambahan. | MVP | — |
+| FR-AUTH-02 | Akun tunggal harus dibuat sekali lewat layar pembuatan akun `/setup` yang dilindungi kode setup sekali pakai (FR-AUTH-10). `/setup` tidak mendaftarkan verifikasi dua faktor; akun langsung aktif setelah `POST /setup` berhasil. Verifikasi dua faktor diaktifkan setelah login dari Pengaturan → Akun lewat rute Fortify (FR-AUTH-11, FR-AUTH-13). Kredensial disimpan di database, bukan di environment. Sistem tidak boleh menyediakan registrasi lain. | MVP | — |
+| FR-AUTH-03 | Semua halaman selain halaman dan langkah login (password, lalu `/two-factor-challenge` bila verifikasi dua faktor terkonfirmasi; FR-AUTH-13) harus memerlukan sesi terautentikasi. Pengecualian hanya dua: pemeriksaan kesehatan (NFR-OPS-09) yang hanya mengembalikan status ok/gagal tanpa data apa pun, dan layar pembuatan akun `/setup` yang hanya aktif selama belum ada akun atau selama pemulihan akses berlangsung (FR-AUTH-10, 12). | MVP | — |
 | FR-AUTH-04 | Link ke aplikasi di notifikasi email (digest dan pesan operasional) harus mengarah ke halaman web yang tetap meminta login dan tidak boleh membawa token atau data sensitif. Email individual Sangat Cocok tidak memuat link ke aplikasi; tautannya menuju URL lowongan asli (FR-NOTIF-03). | MVP | — |
 | FR-AUTH-05 | Sesi harus disimpan di sisi server dan berlaku 30 hari sliding. Logout harus menghapus sesi; perubahan password harus membatalkan semua sesi. Cookie sesi harus `HttpOnly`, `Secure`, dan `SameSite=Lax`. | MVP | T |
 | FR-AUTH-06 | Semua request yang mengubah state harus memakai token CSRF dan pemeriksaan Origin/Referer; `SameSite` tidak boleh menjadi satu-satunya proteksi. | MVP | — |
 | FR-AUTH-07 | Setelah login, redirect ke `next` hanya boleh bila berupa path relatif same-origin; URL absolut atau protocol-relative harus ditolak; default ke halaman daftar. | MVP | — |
-| FR-AUTH-08 | Password harus disimpan sebagai hash argon2id di database, bukan plaintext; panjang minimal 12 karakter. Hash tidak boleh di-log. | MVP | — |
-| FR-AUTH-09 | Sistem harus membatasi login dan aktivasi TOTP dengan pembatas berikut. **(a) Login per IP:** maksimal 5 percobaan gagal per 15 menit; setelah itu IP ditahan dan semua percobaan dari IP itu ditolak (429), termasuk percobaan dengan kredensial benar, sampai jendela tetap 15 menit sejak kegagalan pertama berakhir; percobaan selama ditahan tidak memperpanjang jendela. **(b) Login per akun:** semua kegagalan yang sampai ke `POST /login` (password, TOTP, kode pemulihan bila TOTP aktif, dan username salah) dihitung; username salah sengaja ikut dihitung karena hanya ada satu akun sehingga hitungannya praktis global. Jendela akun tetap 60 menit sejak kegagalan pertama, bukan bergulir. Setelah 20 kegagalan dalam jendela itu, verifikasi berikutnya diserialkan per akun lewat lock: satu request menunggu paling lama 5 detik, dan request lain yang datang saat lock sedang dipegang langsung dijawab 429; tidak ada sleep di dalam request. **(c) Tahap TOTP per akun:** hanya bila TOTP aktif, maksimal 10 kode TOTP atau kode pemulihan salah per akun dalam jendela tetap 60 menit sejak kegagalan pertama, dari IP mana pun; setelah itu tahap TOTP ditolak (429) sampai jendela berakhir, termasuk untuk kode yang benar, dan kegagalan selama ditahan tidak memperpanjang jendela. **(d) Aktivasi TOTP dari Pengaturan per akun:** maksimal 5 kode TOTP salah per akun dalam jendela tetap 15 menit sejak kegagalan pertama; setelah itu konfirmasi aktivasi ditolak (429) sampai jendela berakhir, termasuk untuk kode yang benar, dan kegagalan selama ditahan tidak memperpanjang jendela. Login lengkap (password dan, bila TOTP aktif, TOTP/kode pemulihan lolos) mereset hitungan dan jendela pembatas (a), (b), dan (c); aktivasi TOTP yang berhasil mereset pembatas (d). `user:reset` mereset pembatas (c) dan (d). Kegagalan password pada konfirmasi password, termasuk saat aktivasi TOTP, dihitung pada pembatas konfirmasi password (5 kegagalan/15 menit per IP), bukan pada pembatas login. Kegagalan `/setup` (termasuk `/setup/totp`) tidak dihitung pada pembatas (a)–(d) dan memakai pembatas `/setup` (5 kegagalan/15 menit per IP). | MVP | T |
-| FR-AUTH-10 | **Pembuatan akun pertama dan alur `/setup`.** Saat aplikasi pertama kali berjalan tanpa akun, entrypoint container `web` menjalankan perintah internal (hanya bila perintah yang dijalankan adalah php-fpm) untuk mencetak kode setup sekali pakai (acak 128 bit) ke log container dan hanya menyimpan hash SHA-256-nya (cukup karena kodenya acak 128 bit); worker, collector, dan perintah CLI lain tidak pernah menerbitkan kode. Kode diterbitkan hanya bila tidak ada baris `users` sama sekali. Selama belum ada baris `users`, setiap start ulang container `web` menerbitkan kode baru dan membatalkan kode sebelumnya. Saat pemulihan (`FR-AUTH-12`), baris `users` sudah ada dengan `login_enabled` salah, sehingga start ulang `web` tidak mengganti kode dari `user:reset`. Perintah artisan yang sama dapat dijalankan manual sebagai jaring pengaman. **`GET /setup`** selalu menampilkan form awal dan tidak pernah menampilkan rahasia TOTP atau kode pemulihan; layar hanya tersedia bila kode setup aktif dan belum ada akun aktif (atau selama pemulihan `FR-AUTH-12`). **`POST /setup`** selalu memvalidasi kode setup aktif dan username/password, lalu membuang payload `/setup` tertunda yang lama bila ada. Tanpa pilihan lewati (jalur default), `POST /setup` hanya menyimpan data tertunda di sesi server: `setup_code_id`, username, hash password argon2id, rahasia TOTP terenkripsi `APP_KEY`, dan 10 hash kode pemulihan argon2id; belum ada yang ditulis ke `users`, dan respons menampilkan rahasia TOTP (QR/teks), 10 kode pemulihan plain text sekali, serta form kode TOTP. Dengan pilihan `skip_totp=1`, `POST /setup` langsung membuat baris `users` (`login_enabled=true`, `totp_secret=NULL`, `totp_last_used_step=NULL`), tanpa membuat rahasia TOTP atau kode pemulihan, menghanguskan kode setup (`used_at`), menghapus payload tertunda, lalu mengarahkan ke `/login` tanpa membuat sesi. **`POST /setup/totp`** hanya menerima payload `/setup` tertunda yang sah, memakai pembatas `/setup` (5 kegagalan/15 menit per IP), dan memeriksa kode setup masih aktif. Bila kode TOTP valid, satu transaksi menulis/memperbarui baris `users` (pada pemulihan: mengganti username, hash password, rahasia TOTP, dan `login_enabled=true` pada baris yang ada), mengisi `totp_last_used_step` dengan langkah waktu kode yang diterima, menulis 10 hash kode pemulihan, menghanguskan kode setup (`used_at`), dan menghapus data tertunda dari sesi. TOTP salah tidak menulis apa pun dan tidak menghanguskan kode setup. Bila kode setup sudah diganti atau dipakai, data sesi tertunda dibatalkan dan permintaan ditolak. `login_enabled` tetap salah sampai TOTP valid atau sampai jalur lewati berhasil. Tidak ada kolom state baru. Layar "Buat akun" hanya dapat dipakai dengan kode setup aktif dan tidak tersedia setelah akun aktif. Mencetak kode setup ke log adalah satu-satunya pengecualian atas larangan rahasia di log (NFR-SEC-10). | MVP | — |
-| FR-AUTH-11 | Pemilik harus dapat mengubah username dan password di bagian Akun pada halaman Pengaturan dengan memasukkan password saat ini; perubahan membatalkan semua sesi (FR-AUTH-05) dan TOTP tetap berlaku. Di bagian Akun, status TOTP ditampilkan (**TOTP aktif** atau **TOTP belum aktif**). Bila TOTP belum aktif, tombol **Aktifkan TOTP** meminta password saat ini; setelah password benar, sistem membuat rahasia TOTP baru, menyimpannya terenkripsi `APP_KEY` di payload sesi (tanpa kolom state baru), dan menampilkan QR/teks. TOTP baru aktif setelah kode TOTP valid dimasukkan; satu transaksi mengisi `users.totp_secret`, mengisi `totp_last_used_step` dengan langkah waktu kode yang diterima, menulis 10 kode pemulihan, menampilkan kode pemulihan plain text sekali, membatalkan semua sesi lain (sesi saat ini tetap), dan menghapus payload tertunda. Bila TOTP sudah aktif, tidak ada tombol nonaktifkan atau ganti; pendaftaran ulang hanya lewat `user:reset` di server (FR-AUTH-12, 13). | MVP | — |
-| FR-AUTH-12 | **Pemulihan akses.** Karena tidak ada reset lewat email, pemulihan dilakukan lewat perintah CLI `user:reset` di server yang membatalkan semua sesi, **menonaktifkan login** (password lama tidak berlaku lagi), menghapus rahasia TOTP, `totp_last_used_step`, dan kode pemulihan, mereset pembatas tahap TOTP dan pembatas aktivasi TOTP (FR-AUTH-09), dan menerbitkan kode setup baru ke keluaran perintah. `user:reset` memakai alur `/setup`: tidak menulis username, password, atau TOTP baru ke `users` sampai akun diaktifkan; `POST /setup` default hanya menyimpan data tertunda di sesi server, sedangkan `POST /setup` dengan `skip_totp=1` atau `POST /setup/totp` yang valid menulis/memperbarui akun dalam satu transaksi. `login_enabled` tetap salah selama tahap itu; login aktif kembali setelah jalur lewati berhasil atau setelah `POST /setup/totp` valid. Setelah reset pemilik boleh memilih TOTP atau lewati di `/setup` (FR-AUTH-10, FR-AUTH-13). Tidak ada jalur pemulihan lewat web. | MVP | — |
-| FR-AUTH-13 | **Verifikasi dua faktor (TOTP).** TOTP (RFC 6238, SHA-1, 6 digit, periode 30 detik, toleransi ±1 langkah; tingkat T) tidak wajib, tetapi aktif secara default saat pembuatan akun di `/setup` dan dapat dilewati sebelum rahasia TOTP dibuat; akun yang dilewati tidak memiliki rahasia TOTP atau kode pemulihan dan login hanya dengan password. Bila TOTP aktif, setelah password benar login harus meminta kode TOTP atau satu kode pemulihan. TOTP dapat diaktifkan kemudian di Pengaturan → Akun dengan password saat ini dan kode TOTP valid (FR-AUTH-11); bila TOTP sudah aktif, tidak ada penonaktifan atau penggantian dari web dan pendaftaran ulang hanya lewat `user:reset`. Saat pendaftaran (di `/setup` atau Pengaturan), rahasia TOTP dan, untuk `/setup`, hash kode pemulihan ditahan di sesi server (rahasia TOTP terenkripsi `APP_KEY`) dan baru ditulis ke database setelah kode TOTP valid; untuk aktivasi dari Pengaturan, 10 kode pemulihan dibuat setelah kode valid lalu ditampilkan plain text sekali. Setelah aktif, rahasia TOTP disimpan terenkripsi `APP_KEY` di database; 10 kode pemulihan hanya disimpan hash argon2id-nya dan hangus setelah dipakai. Kode TOTP yang sudah diterima tidak boleh diterima lagi (anti-replay: `totp_last_used_step` diisi langkah waktu kode yang diterima saat `POST /setup/totp` atau konfirmasi aktivasi). Percobaan TOTP atau kode pemulihan yang gagal dihitung pada pembatas login (FR-AUTH-09), termasuk pembatas tahap TOTP per akun yang hanya berlaku bila TOTP aktif; jawaban tidak boleh membedakan kode salah jenis apa pun. Kode salah saat aktivasi dihitung pada pembatas aktivasi TOTP per akun (FR-AUTH-09); aktivasi yang berhasil mereset pembatas itu. `user:reset` menghapus rahasia TOTP dan kode pemulihan serta mereset pembatas tahap TOTP dan aktivasi TOTP; setelah reset pemilik boleh memilih TOTP atau lewati di `/setup` (FR-AUTH-11, FR-AUTH-12). | MVP | T |
+| FR-AUTH-08 | Password harus disimpan sebagai hash argon2id di kolom `users.password`, bukan plaintext; panjang minimal 12 karakter. Hash tidak boleh di-log. | MVP | — |
+| FR-AUTH-09 | Sistem harus membatasi login dan aksi autentikasi dengan pembatas berikut. **(a) `POST /login`:** memakai pembatas bawaan Fortify; angka dan jendelanya mengikuti default Fortify dan diverifikasi terhadap versi terpasang di M1. **(b) `POST /two-factor-challenge`:** maksimal 5 percobaan gagal per 15 menit per IP; setelah itu IP ditahan dan semua percobaan dari IP itu ditolak (429), termasuk percobaan dengan kode benar, sampai jendela tetap 15 menit sejak kegagalan pertama berakhir; percobaan selama ditahan tidak memperpanjang jendela. **(c) `POST /setup`:** maksimal 5 percobaan gagal per 15 menit per IP dengan aturan jendela tetap dan penahanan yang sama seperti (b). **(d) `POST /user/confirm-password`:** maksimal 5 percobaan gagal per 15 menit per IP dengan aturan jendela tetap dan penahanan yang sama seperti (b). Kegagalan (b)–(d) tidak dihitung pada pembatas (a), dan sebaliknya. Semua pembatas per IP memakai alamat IP klien nyata dan tidak dapat dilewati dengan memalsukan header IP dari luar proxy internal. | MVP | T |
+| FR-AUTH-10 | **Pembuatan akun pertama dan alur `/setup`.** Saat aplikasi pertama kali berjalan tanpa akun, entrypoint container `web` menjalankan perintah internal (hanya bila perintah yang dijalankan adalah php-fpm) untuk mencetak kode setup sekali pakai (acak 128 bit) ke log container dan hanya menyimpan hash SHA-256-nya (cukup karena kodenya acak 128 bit); worker, collector, dan perintah CLI lain tidak pernah menerbitkan kode. Kode diterbitkan hanya bila tidak ada baris `users` sama sekali. Selama belum ada baris `users`, setiap start ulang container `web` menerbitkan kode baru dan membatalkan kode sebelumnya. Saat pemulihan (`FR-AUTH-12`), baris `users` sudah ada dengan `login_enabled` salah, sehingga start ulang `web` tidak mengganti kode dari `user:reset`. Perintah artisan yang sama dapat dijalankan manual sebagai jaring pengaman. **`GET /setup`** hanya tersedia bila kode setup aktif dan belum ada akun aktif (atau selama pemulihan `FR-AUTH-12`) dan menampilkan form berisi kode setup, username, dan password; tidak ada rahasia lain. **`POST /setup`** selalu memvalidasi kode setup aktif dan username/password, lalu dalam satu transaksi membuat atau memperbarui baris `users` (`login_enabled=true`, username, hash password argon2id di `users.password`), menghanguskan kode setup (`used_at`), dan tidak membuat sesi; respons mengarahkan ke `/login`. Tidak ada pendaftaran verifikasi dua faktor saat `/setup`; tidak ada data tertunda di sesi, `/setup/totp`, `skip_totp`, atau `/setup/cancel`. Mencetak kode setup ke log adalah satu-satunya pengecualian atas larangan rahasia di log (NFR-SEC-10). | MVP | — |
+| FR-AUTH-11 | **Akun dan verifikasi dua faktor di Pengaturan.** Pemilik harus dapat mengubah username lewat `PUT /settings/akun` dengan memasukkan password saat ini; perubahan membatalkan semua sesi (FR-AUTH-05) dan verifikasi dua faktor tetap berlaku. Ganti password dilakukan lewat `PUT /user/password` Fortify dengan password saat ini dan konfirmasi; perubahan membatalkan semua sesi (FR-AUTH-05) dan verifikasi dua faktor tetap berlaku. Di bagian Akun, aktivasi verifikasi dua faktor memakai fitur Fortify (`twoFactorAuthentication` dan `confirmPassword`) setelah login: `POST /user/two-factor-authentication` membuat rahasia dan QR/teks, `POST /user/confirmed-two-factor-authentication` dengan kode TOTP valid mengisi `users.two_factor_confirmed_at`; aksi itu memerlukan konfirmasi password lewat `/user/confirm-password`. Kode pemulihan mengikuti default Fortify dan dapat dilihat ulang lewat rute Fortify `/user/two-factor-recovery-codes`. Rute menonaktifkan verifikasi dua faktor ditutup dan tombolnya tidak ditampilkan; pendaftaran ulang hanya lewat `user:reset` (FR-AUTH-12, 13). | MVP | — |
+| FR-AUTH-12 | **Pemulihan akses.** Karena tidak ada reset lewat email, pemulihan dilakukan lewat perintah CLI `user:reset` di server yang membatalkan semua sesi, **menonaktifkan login** (`login_enabled=false`; password lama tidak berlaku lagi), menghapus `users.two_factor_secret` dan `users.two_factor_recovery_codes`, mengosongkan `users.two_factor_confirmed_at`, dan menerbitkan kode setup baru ke keluaran perintah. `user:reset` memakai alur `/setup`: `login_enabled` tetap salah dan akun tidak aktif sampai `POST /setup` berhasil dengan username dan password baru (FR-AUTH-10). Setelah reset pemilik dapat mendaftarkan ulang verifikasi dua faktor dari Pengaturan → Akun lewat rute Fortify (FR-AUTH-11, 13). Tidak ada jalur pemulihan lewat web. | MVP | — |
+| FR-AUTH-13 | **Verifikasi dua faktor (Fortify).** Verifikasi dua faktor memakai fitur Fortify `twoFactorAuthentication` (TOTP RFC 6238 mengikuti default Fortify; angka dan kompatibilitas diverifikasi di M1). Verifikasi dua faktor tidak wajib dan tidak didaftarkan saat `/setup`; akun tanpa verifikasi dua faktor hanya login dengan password. Verifikasi dua faktor dapat diaktifkan setelah login di Pengaturan → Akun lewat rute Fortify; aktivasi dan aksi lanjutannya mengikuti alur Fortify dengan konfirmasi password (`/user/confirm-password`) dari fitur `confirmPassword`. Setelah `users.two_factor_confirmed_at` terisi, login dengan password benar harus dilanjutkan ke `/two-factor-challenge` yang menerima kode TOTP atau satu kode pemulihan; jawaban tidak boleh membedakan jenis kode yang salah. Rahasia TOTP disimpan terenkripsi `APP_KEY` di `users.two_factor_secret`. Kode pemulihan disimpan terenkripsi `APP_KEY` di `users.two_factor_recovery_codes` (JSON), sekali pakai, dan dapat didekripsi serta dilihat ulang lewat rute Fortify; jumlah dan format kode mengikuti default Fortify (diverifikasi di M1). Tidak ada anti-replay langkah TOTP dan tidak ada tabel `recovery_codes`. Tombol dan rute menonaktifkan verifikasi dua faktor ditutup; pendaftaran ulang hanya lewat `user:reset` (FR-AUTH-11, 12). | MVP | T |
 
 #### 3.1.2 Daftar lowongan (LIST)
 
@@ -362,8 +362,8 @@ Asumsi teknis dan risiko implementasi (mis. kemampuan peramban headless di conta
 | FR-SETTINGS-10 | **Daftar acuan** (bidang beserta relasi terkait, wilayah, jurusan, sertifikasi gerbang) dan kata kunci Program Pelatihan (FR-JOB-05) harus berada di database dengan nilai default dari kode (preset IT/SI dan Jabodetabek, berlabel "contoh"), diedit lewat halaman web (FR-SETTINGS-11), dan berversi. Nilai yang sudah dipakai profil atau lowongan tidak dapat dihapus, hanya diarsipkan; kode nilai stabil. Perubahan diterapkan lewat tombol **Terapkan** (bukan simpan per baris) dengan pratinjau dampak: jumlah lowongan yang akan diekstrak ulang dan perkiraan biaya. Setiap Terapkan harus menghasilkan versi daftar baru yang append-only (jenis daftar, nomor versi, snapshot, hash); versi aktif ditunjuk oleh penanda versi yang dipakai ekstraksi, analisis, dan prefilter. Ekstraksi dan analisis mencatat versi + hash daftar, dan prefilter menerima konfigurasi daftar acuan aktif (bidang target, relasi kode bidang, versi daftar) sehingga relasi bidang tidak di-hardcode dan analisis lama dapat direproduksi. Menerapkan perubahan daftar yang dipakai ekstraksi (bidang, wilayah, jurusan, sertifikasi) memicu satu gelombang ekstraksi ulang prioritas terendah dan evaluasi ulang prefilter/gerbang, tunduk anggaran, dan **tidak mematikan notifikasi**: versi daftar dicatat di analisis dan evaluasi sebagai informasi, bukan syarat kecocokan release gate. Kata kunci Program Pelatihan hanya memicu penentuan ulang jenis oleh backend (FR-JOB-05). Impor YAML menulis ke draf dan baru berlaku setelah Terapkan. Isi dropdown Profil mengambil dari daftar ini. | MVP | D |
 | FR-SETTINGS-11 | Sistem harus menyediakan halaman web "Daftar acuan" (bagian pada Pengaturan, terpisah dari Profil) dengan tab per daftar dan tab kata kunci Program Pelatihan, mencakup tambah, ubah, arsip, pilihan mode pencocokan per kata kunci dengan inferensi awal (FR-JOB-05), dan tombol Terapkan dengan pratinjau dampak (FR-SETTINGS-10), serta **impor dan ekspor berkas YAML** untuk berbagi preset antar pengguna. **Skema YAML:** satu berkas hanya untuk satu `list_kind` (`bidang`, `wilayah`, `jurusan`, `sertifikasi`, atau `kata_kunci_program_pelatihan`) dengan kunci tingkat atas tepat `version` (bilangan bulat bernilai 1), `list_kind`, dan `items` (daftar objek). Setiap item wajib memiliki `code` (string tidak kosong, unik dalam berkas) dan `label` (string tidak kosong); khusus `kata_kunci_program_pelatihan` wajib `match_mode` (`phrase_ci` atau `abbrev_upper`), dan khusus `bidang` boleh memuat `related_codes` (daftar `code` yang harus ada di berkas yang sama). Field opsional dengan nilai default: `aliases` (daftar string, default kosong), `related_codes` (hanya `bidang`, default kosong), `is_archived` (boolean, default `false`), `is_example` (boolean, default `false`), dan `sort_order` (bilangan bulat, default 0); kunci asing ditolak. **Keamanan dan validasi:** ukuran berkas maksimal 256 KB; parser YAML aman tanpa tag/kustom objek yang dapat mengeksekusi kode atau membentuk objek, tanpa dokumen ganda, dan menolak anchor/alias ekspansif; tipe dan nilai divalidasi; **satu item tidak valid menolak seluruh berkas** tanpa mengubah draf, dengan pesan yang menyebut baris/item dan field yang salah. Impor hanya menulis ke draf (belum berlaku) dan baru berlaku setelah **Terapkan**; ekspor dan preset bawaan memakai skema yang sama dan tidak memuat data di luar daftar. Paket preset per negara/bidang tetap Ditunda (§3.5.2). | MVP | — |
 | FR-SETTINGS-12 | **Kartu Setup dan banner.** Halaman utama harus menampilkan kartu "Setup" berisi lima langkah dengan status belum/terisi/teruji; status "teruji" hanya untuk penyedia LLM (lewat Tes koneksi yang menyimpan `last_test_ok`), sedangkan langkah email maksimal berstatus "terisi" karena validasi saat simpan hanya memeriksa format dan aturan alamat, bukan kredensial SMTP. Pada langkah email ditampilkan petunjuk "disarankan kirim email uji". Langkah lainnya adalah profil, sumber pertama, dan evaluasi kualitas (release gate). Prasyarat ditampilkan (mis. "notifikasi lowongan butuh email terkonfigurasi dan profil lengkap"). Langkah dapat dikerjakan dalam urutan apa pun, tidak ada wizard wajib, dan kartu hilang setelah semuanya selesai. Bagian yang belum dikonfigurasi juga tampil sebagai banner (NFR-UX-06) dengan tautan ke bagiannya. | MVP | — |
-| FR-SETTINGS-13 | **Pengaman rahasia.** (a) Rahasia (kunci LLM, kredensial SMTP) harus disimpan terenkripsi di database, bukan plaintext; (b) write-only: setelah disimpan hanya tampil sebagai "terisi"; (c) mengubah base URL LLM, host atau port SMTP, kunci atau kredensial, atau alamat penerima memerlukan konfirmasi password (kesalahan password pada konfirmasi dibatasi lajunya secara terpisah dari login, mengikuti pola FR-AUTH-09), dan mengganti base URL atau host/port SMTP mewajibkan kunci atau kredensial diinput ulang (nilai lama dihapus); (d) alamat lokal/internal hanya boleh diizinkan bila diaktifkan eksplisit lewat konfigurasi lingkungan server di luar web (default tidak aktif; FR-LLM-04, NFR-SEC-18); (e) komponen pengumpul tidak boleh dapat membaca rahasia, tabel `settings`, atau `reference_items`; nilai pengaturan dan daftar acuan yang dibutuhkannya diteruskan lewat payload job oleh komponen yang berhak membaca pengaturan (FR-COLLECT-18). Rahasia tidak boleh masuk log (NFR-SEC-10). Tes koneksi LLM dan email dijalankan di latar belakang; web hanya menyimpan dan tidak pernah membaca kembali rahasia. | MVP | — |
-| FR-SETTINGS-14 | **Tingkat pengaturan.** (**M**) Setelan operasional, bebas diedit dan tidak memengaruhi release gate: frekuensi cek crawl (default 6 jam, rentang 1–24 jam), kuota AI harian `ai_daily_cap` (default 100, rentang 1–100), target dan cap biaya (masing-masing rentang 0,01–1000,00 USD/bulan, target ≤ cap) beserta ambang peringatan (default 80% dari cap, rentang 1–99, harus <100), harga model, jam digest (`HH:MM` WIB, 00:00–23:59), N digest (default 10, rentang 1–50), threshold notifikasi (65–100), batas email individual per run (default 10, rentang 1–10, hanya dapat diturunkan dari default), plafon harian email (wajib, default 100, rentang 1–1000) dan cadangan operasional (default 10, rentang 1 sampai plafon−1, harus < plafon), serta parameter pemanggilan per profil LLM (FR-LLM-06–09). (**S**) Penilaian lanjutan, diedit dengan peringatan dan terikat release gate: bobot kategori dan kepentingan, batas kategori, nilai cap peran, ambang coverage dan confidence, angka prefilter pengalaman, dan batas item atomik; UI memvalidasi relasi antarnilai (mis. cap harus lebih kecil dari batas kategori, FR-AI-05). Mengubahnya menaikkan versi aturan penilaian, menghitung ulang skor tanpa LLM, dan mematikan notifikasi lowongan sampai evaluasi lulus. (**D**) Daftar acuan dan kata kunci Program Pelatihan (FR-SETTINGS-10). (**T**) Tetap di kode dan tidak tampil di web: parameter keamanan (rate limit login, batas redirect, aturan anti-SSRF, kebijakan password), kesopanan terhadap situs (jeda per domain, paralelisme, robots.txt, timeout), retensi data, retry dan circuit breaker LLM, masa berlaku kunci, batas respons, target evaluasi, time-box, ambang runtime monitor, jumlah kasus injeksi, rubrik dan skema keluaran, batas crawl, aturan kedaluwarsa, jendela kandidat, backlog guard, batas retry manual, daftar pemicu render, durasi maksimum run evaluasi, margin kapasitas, dan ambang indikator kapasitas (3 hari berturut-turut, 10%, jendela 7 hari, minimal 20 lowongan). Mengubah tingkat T berarti mengubah kode dan men-deploy versi baru, sehingga tercatat di riwayat perubahan kode. | MVP | — |
+| FR-SETTINGS-13 | **Pengaman rahasia.** (a) Rahasia (kunci LLM, kredensial SMTP) harus disimpan terenkripsi di database, bukan plaintext; (b) write-only: setelah disimpan hanya tampil sebagai "terisi"; (c) mengubah base URL LLM, host atau port SMTP, kunci atau kredensial, atau alamat penerima memerlukan konfirmasi password (kesalahan password pada konfirmasi password memakai pembatas `/user/confirm-password` (FR-AUTH-09)), dan mengganti base URL atau host/port SMTP mewajibkan kunci atau kredensial diinput ulang (nilai lama dihapus); (d) alamat lokal/internal hanya boleh diizinkan bila diaktifkan eksplisit lewat konfigurasi lingkungan server di luar web (default tidak aktif; FR-LLM-04, NFR-SEC-18); (e) komponen pengumpul tidak boleh dapat membaca rahasia, tabel `settings`, atau `reference_items`; nilai pengaturan dan daftar acuan yang dibutuhkannya diteruskan lewat payload job oleh komponen yang berhak membaca pengaturan (FR-COLLECT-18). Rahasia tidak boleh masuk log (NFR-SEC-10). Tes koneksi LLM dan email dijalankan di latar belakang; web hanya menyimpan dan tidak pernah membaca kembali rahasia. | MVP | — |
+| FR-SETTINGS-14 | **Tingkat pengaturan.** (**M**) Setelan operasional, bebas diedit dan tidak memengaruhi release gate: frekuensi cek crawl (default 6 jam, rentang 1–24 jam), kuota AI harian `ai_daily_cap` (default 100, rentang 1–100), target dan cap biaya (masing-masing rentang 0,01–1000,00 USD/bulan, target ≤ cap) beserta ambang peringatan (default 80% dari cap, rentang 1–99, harus <100), harga model, jam digest (`HH:MM` WIB, 00:00–23:59), N digest (default 10, rentang 1–50), threshold notifikasi (65–100), batas email individual per run (default 10, rentang 1–10, hanya dapat diturunkan dari default), plafon harian email (wajib, default 100, rentang 1–1000) dan cadangan operasional (default 10, rentang 1 sampai plafon−1, harus < plafon), serta parameter pemanggilan per profil LLM (FR-LLM-06–09). (**S**) Penilaian lanjutan, diedit dengan peringatan dan terikat release gate: bobot kategori dan kepentingan, batas kategori, nilai cap peran, ambang coverage dan confidence, angka prefilter pengalaman, dan batas item atomik; UI memvalidasi relasi antarnilai (mis. cap harus lebih kecil dari batas kategori, FR-AI-05). Mengubahnya menaikkan versi aturan penilaian, menghitung ulang skor tanpa LLM, dan mematikan notifikasi lowongan sampai evaluasi lulus. (**D**) Daftar acuan dan kata kunci Program Pelatihan (FR-SETTINGS-10). (**T**) Tetap di kode dan tidak tampil di web: parameter keamanan (angka throttle Fortify, pembatas custom 5/15 menit, batas redirect, aturan anti-SSRF, kebijakan password), kesopanan terhadap situs (jeda per domain, paralelisme, robots.txt, timeout), retensi data, retry dan circuit breaker LLM, masa berlaku kunci, batas respons, target evaluasi, time-box, ambang runtime monitor, jumlah kasus injeksi, rubrik dan skema keluaran, batas crawl, aturan kedaluwarsa, jendela kandidat, backlog guard, batas retry manual, daftar pemicu render, durasi maksimum run evaluasi, margin kapasitas, dan ambang indikator kapasitas (3 hari berturut-turut, 10%, jendela 7 hari, minimal 20 lowongan). Mengubah tingkat T berarti mengubah kode dan men-deploy versi baru, sehingga tercatat di riwayat perubahan kode. | MVP | — |
 | FR-SETTINGS-15 | **Versi dan default.** Setiap perubahan pengaturan menghasilkan versi baru yang disimpan append-only agar analisis dan evaluasi lama tetap dapat direproduksi (NFR-AI-04); tidak ada tampilan riwayat perubahan di web. Tiap pengaturan harus dapat dikembalikan ke default lewat aksi pengembalian ke default di halaman Pengaturan; aksi itu harus menulis versi baru. Perubahan pengaturan harus berlaku untuk pekerjaan berikutnya dalam hitungan menit tanpa restart, dan jatuh tempo jadwal harus dihitung dari pengaturan Operasional. Mengembalikan aturan penilaian ke nilai yang persis sama dengan versi yang pernah tervalidasi otomatis memenuhi release gate lagi (hash sama) tanpa evaluasi ulang. | MVP | — |
 | FR-SETTINGS-16 | **Struktur halaman.** Pengaturan adalah satu halaman dengan bagian (FR-SETTINGS-02): menu samping di desktop; di HP daftar bagian yang membuka satu layar per bagian (NFR-UX-01). Bilah navigasi atas tetap: Daftar, Profil, Sumber, Pengaturan, Keluar. | MVP | — |
 
@@ -514,20 +514,20 @@ Satu antarmuka internal; sisa sistem tidak bergantung pada jenis endpoint. Ranca
 
 #### 3.2.1 Keamanan dan privasi (NFR-SEC)
 
-Aturan autentikasi, sesi, CSRF, redirect, TOTP, dan kode pemulihan punya rumah kanonik di FR-AUTH. Model ancaman dan kontrol desain: SDD §6.
+Aturan autentikasi, sesi, CSRF, redirect, perubahan password, konfirmasi password, dan verifikasi dua faktor punya rumah kanonik di FR-AUTH. Model ancaman dan kontrol desain: SDD §6.
 
 | ID | Requirement | Prio | Cfg |
 |---|---|---|---|
 | NFR-SEC-01 | Password harus disimpan sebagai hash di database, bukan plaintext dan bukan di repo atau environment (FR-AUTH-08). | MVP | — |
 | NFR-SEC-02 | Sesi server-side harus memiliki masa berlaku, logout, dan invalidasi saat password berubah (FR-AUTH-05). | MVP | — |
 | NFR-SEC-03 | HTTPS wajib untuk akses publik (mis. lewat reverse proxy dengan sertifikat otomatis). | MVP | — |
-| NFR-SEC-04 | Endpoint login (password, dan bila TOTP aktif TOTP serta kode pemulihan) harus dibatasi lajunya dengan angka terukur: pembatas per IP (5 kegagalan/15 menit), per akun (20 kegagalan/60 menit), dan pembatas tahap TOTP per akun (10 kode TOTP/kode pemulihan salah/60 menit, berlaku lintas IP) yang hanya berlaku bila TOTP aktif. Aktivasi TOTP dari Pengaturan memakai pembatas per akun (5 kode TOTP salah/15 menit) (FR-AUTH-09, FR-AUTH-13). Pembatas per IP memakai alamat IP klien nyata dan tidak dapat dilewati dengan memalsukan header IP dari luar proxy internal. | MVP | T |
+| NFR-SEC-04 | Endpoint login, tantangan dua faktor, setup, dan konfirmasi password harus dibatasi lajunya dengan angka terukur: `POST /login` memakai pembatas bawaan Fortify (angka dan jendela mengikuti default Fortify, diverifikasi terhadap versi terpasang di M1); `POST /two-factor-challenge`, `POST /setup`, dan `POST /user/confirm-password` masing-masing memakai pembatas custom 5 percobaan gagal per 15 menit per IP dengan jendela tetap, setelah itu semua percobaan ditolak 429 termasuk yang benar sampai jendela berakhir (FR-AUTH-09). Semua pembatas per IP memakai alamat IP klien nyata dan tidak dapat dilewati dengan memalsukan header IP dari luar proxy internal. | MVP | T |
 | NFR-SEC-05 | Data berikut tidak boleh diinput sama sekali: nama lengkap, alamat rumah, nomor telepon, email pribadi, NIK, foto, status pernikahan, agama, data keluarga. Alamat email penerima notifikasi bukan bagian profil: ia konfigurasi di bagian Email halaman Pengaturan (FR-NOTIF-18). | MVP | — |
 | NFR-SEC-06 | Hanya tahun lahir dan kota/wilayah domisili yang boleh diinput sebagai data dasar. | MVP | — |
 | NFR-SEC-07 | **Payload LLM harus minim per field.** Ekstraksi tidak menerima profil. Analisis menerima: hard/soft skill; pengalaman (ID entri buram, posisi, deskripsi, teknologi; tanpa perusahaan/tanggal/durasi); proyek (ID entri buram, deskripsi, teknologi; tanpa nama); pendidikan (jenjang, jurusan kanonik, status studi; tanpa institusi/IPK/tahun lulus); sertifikasi (nama, issuer; tanpa tahun); target posisi. **Tidak dikirim:** tahun lahir, domisili, preferensi, bidang target, nilai gerbang, institusi, IPK, tahun lulus, tanggal, nama perusahaan, durasi. | MVP | — |
-| NFR-SEC-08 | Rahasia aplikasi (kunci API LLM, kredensial SMTP) dan rahasia TOTP (FR-AUTH-13) harus disimpan terenkripsi di database dengan kunci aplikasi, dan rahasia pada pengaturan bersifat write-only (FR-SETTINGS-13); data tertunda pendaftaran TOTP di `/setup` (rahasia TOTP terenkripsi `APP_KEY`, password dan kode pemulihan hanya hash) atau aktivasi TOTP dari Pengaturan (rahasia TOTP terenkripsi `APP_KEY`) hanya berada di sesi server sampai kode valid (FR-AUTH-10, FR-AUTH-11). Jalur lewati `/setup` tidak membuat data tertunda dan langsung menulis akun tanpa TOTP atau kode pemulihan. Kredensial infrastruktur (database, kunci aplikasi, penyimpanan backup, kunci privat enkripsi backup) tetap di konfigurasi lingkungan server, bukan di repo. Rahasia tidak boleh tampil di layar setelah disimpan atau masuk log. | MVP | — |
+| NFR-SEC-08 | Rahasia aplikasi (kunci API LLM, kredensial SMTP) harus disimpan terenkripsi di database dengan kunci aplikasi, dan rahasia pada pengaturan bersifat write-only (FR-SETTINGS-13). Rahasia dan kode pemulihan verifikasi dua faktor disimpan Fortify terenkripsi `APP_KEY` di `users.two_factor_secret` dan `users.two_factor_recovery_codes`; kode pemulihan dapat didekripsi dan dilihat ulang lewat Fortify (FR-AUTH-13). Password hanya disimpan sebagai hash di `users.password` (FR-AUTH-08). Kredensial infrastruktur (database, kunci aplikasi, penyimpanan backup, kunci privat enkripsi backup) tetap di konfigurasi lingkungan server, bukan di repo. Rahasia tidak boleh tampil di layar setelah disimpan atau masuk log, kecuali kode setup (FR-AUTH-10). | MVP | — |
 | NFR-SEC-09 | Teks lowongan diperlakukan sebagai input tidak tepercaya. Prompt injection harus diuji (FR-AI-22); keluaran LLM plain text; URL dari LLM dibuang; string canary dipakai untuk uji kebocoran. | MVP | — |
-| NFR-SEC-10 | Log tidak boleh memuat isi profil/deskripsi lowongan; hanya token/biaya dan metadata; retensi 30 hari; secret di-redact (termasuk rahasia TOTP, kode pemulihan, data tertunda `/setup`, dan data tertunda aktivasi TOTP). Isi permintaan/jawaban LLM tidak dicatat (FR-LLM-15). Satu-satunya pengecualian adalah kode setup akun (FR-AUTH-10), yang boleh tercetak di log/keluaran CLI hanya sampai kode setup dipakai untuk mengaktifkan akun. | MVP | T |
+| NFR-SEC-10 | Log tidak boleh memuat isi profil/deskripsi lowongan; hanya token/biaya dan metadata; retensi 30 hari; secret di-redact (termasuk password, rahasia dan kode pemulihan verifikasi dua faktor, dan kode setup). Isi permintaan/jawaban LLM tidak dicatat (FR-LLM-15). Satu-satunya pengecualian adalah kode setup akun (FR-AUTH-10), yang boleh tercetak di log/keluaran CLI hanya sampai kode setup dipakai untuk mengaktifkan akun. | MVP | T |
 | NFR-SEC-11 | Semua request pengubah state harus dilindungi CSRF (FR-AUTH-06). | MVP | — |
 | NFR-SEC-12 | Redirect `next` setelah login hanya boleh same-origin relative path (FR-AUTH-07). | MVP | — |
 | NFR-SEC-13 | Memilih penyedia LLM yang tidak memakai data untuk training adalah **tanggung jawab pemilik** dan dijelaskan di dokumentasi; sistem tidak dapat memverifikasinya dan tidak memiliki flag persetujuan di pengaturan. Zero-retention bersifat best effort dan diperiksa terhadap konflik dengan prefix caching/batch; data tetap diminimalkan (NFR-SEC-07). Hal yang sama berlaku untuk penyedia email: memilih penyedia yang kebijakan penyimpanan isi pesannya dapat diterima adalah tanggung jawab pemilik; sistem menjaga isi email tetap minim (plain text, tanpa token pada link). | MVP | — |
@@ -680,7 +680,7 @@ Isi tiap milestone di tingkat kemampuan. Kriteria teknis "selesai" per milestone
 
 | Milestone | Kemampuan yang dihasilkan | AC |
 |---|---|---|
-| M1 — Fondasi web dan deploy | Auth dan sesi (akun dibuat lewat kode setup; TOTP aktif secara default tetapi dapat dilewati sebelum rahasia dibuat; jalur lewati langsung mengaktifkan akun tanpa TOTP atau kode pemulihan; data `/setup` tertunda hanya di sesi server untuk jalur TOTP; kode pemulihan sekali pakai; login dua langkah hanya bila TOTP aktif; aktivasi TOTP dari Pengaturan → Akun dengan password saat ini, kode valid, 10 kode pemulihan sekali, dan pembatalan sesi lain; FR-AUTH-10, FR-AUTH-11, FR-AUTH-13), rate limit login (per IP, per akun, dan pembatas tahap TOTP per akun hanya bila TOTP aktif, ditambah pembatas aktivasi TOTP per akun) memakai IP klien nyata di belakang Caddy, profil 9 kelompok, kerangka pengaturan (default di kode, override di database, rahasia terenkripsi, versi append-only) dengan bagian Akun, Operasional, dan Daftar acuan (termasuk impor YAML daftar acuan; FR-SETTINGS-11), kartu Setup, source registry, UI responsif berbahasa Indonesia; deploy VPS dengan HTTPS, CI/CD, cek anggaran bundel, backup harian dan restore test | AC-01 |
+| M1 — Fondasi web dan deploy | Auth dan sesi (Fortify penuh + starter kit React; fitur Fortify: verifikasi dua faktor, ubah password, konfirmasi password; registrasi, reset lewat email, verifikasi email, dan profil generik dimatikan; akun dibuat lewat `/setup` dengan kode setup; verifikasi dua faktor tidak didaftarkan saat `/setup`; verifikasi dua faktor diaktifkan setelah login dari Pengaturan → Akun lewat rute Fortify; `user:reset` menghapus sesi dan `two_factor_*`, menonaktifkan login, dan menerbitkan kode setup baru; FR-AUTH-02, FR-AUTH-10, FR-AUTH-11, FR-AUTH-12, FR-AUTH-13), pembatas (`POST /login` memakai default Fortify; `POST /two-factor-challenge`, `POST /setup`, dan `POST /user/confirm-password` masing-masing 5 gagal/15 menit per IP) memakai IP klien nyata di belakang Caddy, profil 9 kelompok, kerangka pengaturan (default di kode, override di database, rahasia terenkripsi, versi append-only) dengan bagian Akun, Operasional, dan Daftar acuan (termasuk impor YAML daftar acuan; FR-SETTINGS-11), kartu Setup, source registry, UI responsif berbahasa Indonesia; deploy VPS dengan HTTPS, CI/CD, cek anggaran bundel, backup harian dan restore test | AC-01 |
 | M2 — Collection | Collector dengan anti-SSRF, Tes sumber, filter, dedupe URL, batas dan kunci crawl, penyimpanan lowongan (`first_seen` saat detail berhasil), peringatan crawl terpotong; verifikasi sandbox render peramban headless (bila sandbox penuh tidak tersedia, jalur render dinonaktifkan dan hanya fetch statis yang dipakai, NFR-SEC-16); pengaturan crawl di web dan pembatasan akses data agar collector tidak dapat membaca rahasia | AC-02 |
 | M3 — Extraction | Sanitasi teks, hash, adapter dua jenis endpoint LLM, bagian LLM di Pengaturan (profil, Tes koneksi), ekstraksi AI (termasuk bidang dan wilayah), state pipeline, batas harian, antrean; pengukuran biaya ekstraksi (atau token) | AC-06 |
 | M4 — Matching dan scoring | Prefilter, skor requirement-driven, cap peran, gerbang, confidence, bagian Penilaian lanjutan, daftar/detail/filter, re-analysis; pengukuran biaya analisis (atau token) | AC-03, AC-04 |
@@ -725,7 +725,7 @@ Rancangan tabel, enumerasi, dan transaksi ada di **SDD §4**. Persyaratan yang h
 | Lowongan tidak hilang dan notifikasi tidak ganda saat proses berhenti di tengah pekerjaan | FR-NOTIF-14, NFR-OPS-03, NFR-OPS-09 |
 | Backup terenkripsi dan dapat dipulihkan | NFR-OPS-08 |
 | Daftar acuan berversi | FR-SETTINGS-10 |
-| Data pendaftaran `/setup` tertunda dan data tertunda aktivasi TOTP tidak menambah kolom state; data `/setup` hanya berada di sesi server untuk jalur TOTP, sedangkan data aktivasi TOTP hanya berada di sesi server sampai kode valid; jalur lewati `/setup` tidak membuat data tertunda | FR-AUTH-10, FR-AUTH-11, FR-AUTH-12, FR-AUTH-13 |
+| Skema verifikasi dua faktor Fortify (`users.two_factor_secret`, `users.two_factor_recovery_codes`, `users.two_factor_confirmed_at`) dan hash password di `users.password`; tidak ada tabel `recovery_codes`; tidak ada data tertunda `/setup` di sesi | FR-AUTH-10, FR-AUTH-11, FR-AUTH-12, FR-AUTH-13 |
 | Impor YAML daftar acuan divalidasi ketat (satu item salah menolak seluruh berkas) dan hanya menulis ke draf sampai Terapkan | FR-SETTINGS-11 |
 
 ### 4.2 Persyaratan hukum dan regulasi
@@ -757,7 +757,7 @@ Analisis kegagalan **fungsional** produk. Ancaman keamanan (peretasan, SSRF, inj
 | F6 | Prompt injection mengubah skor atau gerbang | Hasil menyesatkan | 8 | 3 | 4 | 96 | Skor dan gerbang dihitung backend (FR-AI-01, 14); uji injeksi 20 kasus × 3 run dan canary (FR-AI-22) |
 | F7 | Model/prompt diganti tanpa validasi ulang | Kualitas turun tanpa disadari | 7 | 3 | 4 | 84 | Versi model terdefinisi (FR-LLM-10); notifikasi mati otomatis sampai lulus (FR-LLM-11, FR-AI-24); runtime monitor (FR-AI-27); penilaian lanjutan terikat release gate (FR-SETTINGS-14) |
 | F8 | Profil basi atau tidak lengkap menghasilkan skor menyesatkan | Rekomendasi tidak sesuai | 6 | 4 | 3 | 72 | Jeda analisis dan badge (FR-PROFILE-07); re-analysis saat field inti berubah (FR-PROFILE-03); skor profil lama tidak dinotifikasi (FR-NOTIF-12) |
-| F14 | Akun web diambil alih lalu rahasia atau tujuan koneksi diganti | Kunci dan isi lowongan terkirim ke pihak lain; pengaturan dirusak | 9 | 4 | 4 | 144 | Rate limit (per IP, per akun, tahap TOTP per akun hanya bila TOTP aktif, dan aktivasi TOTP per akun 5/15 menit) serta password kuat (FR-AUTH-08, 09); TOTP aktif secara default saat `/setup` tetapi dapat dilewati; akun tanpa TOTP hanya dilindungi password dan rate limit, jadi sarankan password unik dari password manager dan Tailscale; TOTP dapat diaktifkan dari Pengaturan dengan password saat ini, kode valid, 10 kode pemulihan sekali, dan pembatalan sesi lain; kode pemulihan sekali pakai dan anti-replay (FR-AUTH-13); rahasia write-only, konfirmasi password dan input ulang saat tujuan diganti, penolakan alamat internal (FR-SETTINGS-13, NFR-SEC-18); identitas IP klien hanya dari proxy internal (SDD §6.3, §7.4) |
+| F14 | Akun web diambil alih lalu rahasia atau tujuan koneksi diganti | Kunci dan isi lowongan terkirim ke pihak lain; pengaturan dirusak | 9 | 4 | 4 | 144 | Rate limit (`POST /login` default Fortify; `POST /two-factor-challenge`, `POST /setup`, `POST /user/confirm-password` 5 gagal/15 menit per IP) serta password kuat (FR-AUTH-08, 09); verifikasi dua faktor tidak wajib dan diaktifkan setelah login dari Pengaturan → Akun lewat Fortify (butuh konfirmasi password dan kode TOTP valid); akun tanpa verifikasi dua faktor hanya dilindungi password dan rate limit, jadi sarankan password unik dari password manager dan Tailscale; kode pemulihan default Fortify, terenkripsi `APP_KEY`, sekali pakai, dapat dilihat ulang lewat rute Fortify (FR-AUTH-13); rahasia write-only, konfirmasi password dan input ulang saat tujuan diganti, penolakan alamat internal (FR-SETTINGS-13, NFR-SEC-18); identitas IP klien hanya dari proxy internal (SDD §6.3, §7.4) |
 | F9 | Notifikasi ganda atau terlewat | Gangguan atau peluang hilang | 5 | 3 | 4 | 60 | Pengiriman transaksional dan sekali kirim (FR-NOTIF-14); jendela kandidat 3×24 jam waktu efektif (FR-NOTIF-08); kunci dedupe satu kali per jenis per hari WIB (FR-NOTIF-15); status notifikasi lowongan turunan termasuk jeda kanal (FR-SETTINGS-08); banner kanal dijeda menyebut kandidat dapat kedaluwarsa (FR-NOTIF-14) |
 | F10 | Penyedia LLM gangguan atau menolak kunci | Analisis tertunda atau berhenti | 6 | 5 | 2 | 60 | Retry dan circuit breaker (FR-AI-26); berhenti tanpa retry pada 401/402/403 dan alert (FR-LLM-14) |
 | F11 | Kehilangan data (disk/VPS rusak) | Profil dan riwayat hilang | 9 | 2 | 3 | 54 | Backup harian terenkripsi dan restore test (NFR-OPS-08) |
@@ -809,13 +809,11 @@ Istilah desain (inti penilaian, outbox) ada di SDD §1.5.
 | Tingkat pengaturan (M/S/D/T) | Setelan operasional / penilaian lanjutan / daftar acuan / tetap di kode; lihat §1.6 dan FR-SETTINGS-14 |
 | Profil LLM | Satu set pengaturan koneksi dan model LLM bernama, bebas dipakai di slot mana pun (FR-LLM-02) |
 | Pasangan profil | Profil slot `extraction` ditambah profil slot `analysis`; unit yang dievaluasi dan dicatat lulus (FR-LLM-11) |
-| Kode setup | Kode sekali pakai di log untuk membuat akun pertama atau memulihkan akses (FR-AUTH-10, 12) |
-| Data tertunda `/setup` | Username, hash password, rahasia TOTP terenkripsi, dan hash kode pemulihan yang disimpan hanya di sesi server setelah `POST /setup` jalur TOTP sebelum `POST /setup/totp` valid; jalur lewati langsung membuat akun tanpa data tertunda; pada jalur TOTP tidak menulis `users` sebelum TOTP valid dan tidak menambah kolom state (FR-AUTH-10, 12) |
-| Data tertunda aktivasi TOTP | `user_id` dan rahasia TOTP terenkripsi `APP_KEY` yang disimpan hanya di sesi server setelah password dikonfirmasi di Pengaturan → Akun sebelum kode TOTP valid; 10 kode pemulihan dibuat setelah kode valid (FR-AUTH-11, 13) |
-| Pembatas tahap TOTP | Pembatas per akun, lintas IP, hanya bila TOTP aktif: maksimal 10 kode TOTP atau kode pemulihan salah dalam jendela tetap 60 menit; setelah itu tahap TOTP ditolak 429 sampai jendela berakhir (FR-AUTH-09, FR-AUTH-13) |
-| Pembatas aktivasi TOTP | Pembatas per akun untuk aktivasi TOTP dari Pengaturan: maksimal 5 kode TOTP salah dalam jendela tetap 15 menit; setelah itu konfirmasi aktivasi ditolak 429 sampai jendela berakhir, terpisah dari pembatas login dan konfirmasi password (FR-AUTH-09, FR-AUTH-13) |
-| TOTP | Kode verifikasi dua faktor berbasis waktu (RFC 6238) dari aplikasi autentikator; aktif secara default saat `/setup` tetapi dapat dilewati sebelum rahasia dibuat, dan dapat diaktifkan kemudian di Pengaturan → Akun (FR-AUTH-13) |
-| Kode pemulihan | Salah satu dari 10 kode sekali pakai pengganti TOTP saat perangkat autentikator tidak tersedia; hanya ada bila TOTP aktif; hanya hash argon2id tersimpan dan hangus setelah dipakai (FR-AUTH-13) |
+| Kode setup | Kode sekali pakai di log untuk membuat akun pertama atau memulihkan akses; tidak mendaftarkan verifikasi dua faktor (FR-AUTH-10, 12) |
+| Konfirmasi password | Langkah Fortify `/user/confirm-password` dengan password saat ini sebelum aksi sensitif (mis. aktivasi verifikasi dua faktor, penggantian tujuan koneksi); kesalahan dibatasi 5 percobaan/15 menit per IP (FR-AUTH-09, FR-AUTH-11, FR-SETTINGS-13) |
+| Tantangan dua faktor | Halaman `GET/POST /two-factor-challenge` Fortify setelah password benar untuk akun dengan verifikasi dua faktor terkonfirmasi; menerima kode TOTP atau kode pemulihan; kegagalan dibatasi 5 percobaan/15 menit per IP (FR-AUTH-01, FR-AUTH-09, FR-AUTH-13) |
+| TOTP | Kode verifikasi dua faktor berbasis waktu (RFC 6238) dari aplikasi autentikator, memakai fitur Fortify `twoFactorAuthentication`; tidak didaftarkan saat `/setup`, diaktifkan setelah login di Pengaturan → Akun lewat rute Fortify (FR-AUTH-11, FR-AUTH-13) |
+| Kode pemulihan | Kode sekali pakai pengganti TOTP saat perangkat autentikator tidak tersedia; jumlah dan format mengikuti default Fortify; disimpan terenkripsi `APP_KEY` di `users.two_factor_recovery_codes` dan dapat dilihat ulang lewat rute Fortify (FR-AUTH-13) |
 | Data terstruktur JSON-LD | Data `JobPosting` schema.org di halaman detail yang dibaca sebelum ekstraksi AI; menang untuk deadline, `published_at`, lokasi, judul, dan perusahaan, dan diperlakukan sebagai input tidak tepercaya (FR-COLLECT-21) |
 | Status notifikasi lowongan | Status efektif turunan `job_notifications` = release gate lulus ∧ tidak ada pause kualitas ∧ profil lengkap ∧ kanal email terkonfigurasi ∧ kanal email tidak dijeda; bukan toggle, jeda biaya bukan syarat; kanal dijeda mematikan notifikasi lowongan tanpa menghentikan analisis dan jendela kandidat (FR-SETTINGS-08, FR-NOTIF-10, FR-NOTIF-14) |
 | Validasi kutipan | Pemeriksaan backend bahwa kutipan muncul sebagai substring persis di teks sumber setelah normalisasi NFKC, pembuangan zero-width, lipat tanda kutip, seragamkan tanda pisah, dan ringkas spasi; tanpa pencocokan fuzzy, minimal 10 karakter setelah normalisasi (kecuali kutipan gerbang yang sama persis dengan teks requirement), elipsis tidak didukung (FR-AI-08) |
@@ -830,106 +828,101 @@ Ketujuh alur dianggap selesai bila seluruh skenario teramati berjalan **di lingk
 **AC-01 — Login dan sesi** (FR-AUTH-01–13)
 
 ```gherkin
-Skenario: Login berhasil dengan TOTP aktif
-  Diberikan akun dengan TOTP aktif, password yang benar, dan kode TOTP yang valid
+Skenario: Login berhasil dengan verifikasi dua faktor terkonfirmasi
+  Diberikan akun dengan verifikasi dua faktor terkonfirmasi, password yang benar, dan kode TOTP yang valid
   Ketika pemilik login
   Maka halaman daftar lowongan terbuka
 
-Skenario: Login password saja tanpa TOTP
-  Diberikan akun yang melewati TOTP saat /setup
+Skenario: Login password saja tanpa verifikasi dua faktor
+  Diberikan akun yang dibuat lewat /setup tanpa verifikasi dua faktor
   Ketika pemilik login dengan password yang benar
-  Maka halaman daftar lowongan terbuka tanpa langkah TOTP
-  Dan tidak ada kode pemulihan yang dibuat
+  Maka halaman daftar lowongan terbuka tanpa langkah tambahan
+  Dan users.two_factor_confirmed_at kosong
 
-Skenario: Login tanpa kode TOTP yang sah
-  Diberikan akun dengan TOTP aktif dan password yang benar
-  Ketika pemilik memasukkan kode TOTP atau kode pemulihan yang salah
+Skenario: Password benar tanpa kode tantangan yang sah
+  Diberikan akun dengan verifikasi dua faktor terkonfirmasi dan password yang benar
+  Ketika pemilik tidak memasukkan kode TOTP atau kode pemulihan, atau memasukkannya salah
   Maka sesi tidak dibuat
-
-Skenario: Kode TOTP dipakai ulang
-  Diberikan akun dengan TOTP aktif dan kode TOTP yang baru saja diterima saat login
-  Ketika kode yang sama dipakai lagi
-  Maka kode ditolak dan sesi tidak dibuat
+  Dan jawaban tidak membedakan kode TOTP salah dan kode pemulihan salah
+  Dan halaman tantangan tetap tampil
 
 Skenario: Kode pemulihan sekali pakai
-  Diberikan akun dengan TOTP aktif dan salah satu kode pemulihan
+  Diberikan akun dengan verifikasi dua faktor terkonfirmasi dan salah satu kode pemulihan
   Ketika pemilik login memakai kode itu
   Maka sesi dibuat
   Dan kode yang sama tidak dapat dipakai lagi
 
-Skenario: Login ditolak dan dibatasi
-  Diberikan kredensial yang salah
-  Ketika login gagal 5 kali dari satu IP dalam 15 menit
-  Maka percobaan berikutnya dari IP itu ditolak (429), termasuk percobaan dengan kredensial benar
-  Dan percobaan selama ditahan tidak memperpanjang jendela 15 menit
+Skenario: Login dibatasi oleh throttle bawaan Fortify
+  Diberikan kredensial yang salah berulang
+  Ketika percobaan POST /login mencapai batas bawaan Fortify
+  Maka percobaan berikutnya ditolak (429) sesuai perilaku default Fortify
+  Dan jawaban tidak membedakan akun salah dan password salah
+  Dan angka serta jendela throttle diverifikasi terhadap versi Fortify terpasang di M1
 
-Skenario: Kegagalan kode TOTP dihitung pada pembatas login
-  Diberikan akun dengan TOTP aktif dan password yang benar tetapi kode TOTP atau kode pemulihan salah
-  Ketika percobaan gagal mencapai 5 kali dari satu IP dalam 15 menit
-  Maka percobaan berikutnya dari IP itu ditolak (429)
+Skenario: Tantangan dua faktor dibatasi per IP
+  Diberikan permintaan ke POST /two-factor-challenge
+  Ketika gagal 5 kali dari satu IP dalam 15 menit
+  Maka percobaan berikutnya dari IP itu ditolak (429), termasuk percobaan dengan kode benar, sampai jendela tetap 15 menit sejak kegagalan pertama berakhir
+  Dan percobaan selama ditahan tidak memperpanjang jendela
 
-Skenario: Pembatas tahap TOTP tidak berlaku tanpa TOTP
-  Diberikan akun yang melewati TOTP
-  Ketika password salah 5 kali dari satu IP dalam 15 menit
-  Maka IP ditahan dan percobaan berikutnya ditolak (429)
-  Dan pembatas tahap TOTP tidak dihitung
+Skenario: Konfirmasi password dibatasi per IP
+  Diberikan permintaan ke POST /user/confirm-password dengan password salah
+  Ketika gagal 5 kali dari satu IP dalam 15 menit
+  Maka percobaan berikutnya dari IP itu ditolak (429), termasuk percobaan dengan password benar, sampai jendela tetap 15 menit sejak kegagalan pertama berakhir
+  Dan percobaan selama ditahan tidak memperpanjang jendela
+
+Skenario: Setup dibatasi per IP
+  Diberikan permintaan ke POST /setup dengan kode setup atau data yang salah
+  Ketika gagal 5 kali dari satu IP dalam 15 menit
+  Maka percobaan berikutnya dari IP itu ditolak (429), termasuk percobaan dengan kode setup dan data yang benar, sampai jendela tetap 15 menit sejak kegagalan pertama berakhir
+  Dan percobaan selama ditahan tidak memperpanjang jendela
 
 Skenario: Header IP palsu tidak melewati rate limit
-  Diberikan permintaan login datang langsung dari klien di luar proxy internal
+  Diberikan permintaan datang langsung dari klien di luar proxy internal
   Ketika klien mengirim header IP palsu yang berbeda-beda
-  Maka pembatas memakai alamat IP klien nyata dan IP itu ditolak setelah 5 kegagalan
+  Maka pembatas custom memakai alamat IP klien nyata dan IP itu ditolak setelah 5 kegagalan
 
-Skenario: Login lengkap mereset hitungan
-  Diberikan akun dengan TOTP aktif dan percobaan gagal belum mencapai batas
-  Ketika login lengkap (password dan TOTP atau kode pemulihan lolos)
-  Maka hitungan dan jendela ketiga pembatas (IP, akun, dan tahap TOTP) direset
+Skenario: Aktivasi verifikasi dua faktor dari Pengaturan
+  Diberikan akun tanpa verifikasi dua faktor dan pemilik sudah login
+  Ketika pemilik membuka Pengaturan > Akun, mengonfirmasi password lewat /user/confirm-password, membuat rahasia lewat POST /user/two-factor-authentication, memindai QR/rahasia, lalu mengirim kode TOTP valid lewat POST /user/confirmed-two-factor-authentication
+  Maka users.two_factor_confirmed_at terisi
+  Dan rahasia TOTP tersimpan terenkripsi APP_KEY di users.two_factor_secret
+  Dan kode pemulihan default Fortify tersimpan terenkripsi APP_KEY di users.two_factor_recovery_codes
+  Dan kode pemulihan dapat dilihat ulang lewat rute Fortify /user/two-factor-recovery-codes
+  Dan login berikutnya dengan password benar meminta tantangan dua faktor
 
-Skenario: Login tanpa TOTP mereset pembatas yang berlaku
-  Diberikan akun tanpa TOTP dan percobaan gagal belum mencapai batas
-  Ketika login dengan password benar
-  Maka hitungan dan jendela pembatas IP dan akun direset
-  Dan pembatas tahap TOTP tetap tidak berlaku
+Skenario: Aktivasi verifikasi dua faktor ditolak bila kode salah
+  Diberikan akun tanpa verifikasi dua faktor, pemilik sudah login, dan salah satu verifikasi dua faktor sedang menunggu konfirmasi
+  Ketika kode TOTP salah dimasukkan
+  Maka users.two_factor_confirmed_at tetap kosong
+  Dan login berikutnya dengan password benar tetap tidak meminta tantangan dua faktor
 
-Skenario: Batas tahap TOTP lintas IP
-  Diberikan akun dengan TOTP aktif dan 10 kode TOTP atau kode pemulihan salah untuk akun yang sama dalam jendela tetap 60 menit sejak kegagalan pertama, dari IP mana pun
-  Ketika tahap TOTP dicoba lagi dari IP lain, termasuk dengan kode yang benar
-  Maka tahap TOTP ditolak (429) sampai jendela 60 menit berakhir
-  Dan kegagalan selama jendela tidak memperpanjang jendela
-  Dan pembatas per IP serta per akun tetap berlaku
+Skenario: Aktivasi verifikasi dua faktor tanpa konfirmasi password
+  Diberikan akun tanpa verifikasi dua faktor dan pemilik sudah login
+  Ketika pemilik mengirim POST /user/two-factor-authentication tanpa konfirmasi password yang masih berlaku
+  Maka permintaan ditolak atau diarahkan ke /user/confirm-password sesuai perilaku Fortify
+  Dan rahasia verifikasi dua faktor tidak dibuat
 
-Skenario: Batas akun 20 kegagalan
-  Diberikan 20 kegagalan sampai ke POST /login dalam 60 menit sejak kegagalan pertama, termasuk username salah
-  Ketika dua permintaan verifikasi datang bersamaan
-  Maka verifikasi diserialkan per akun lewat lock: satu request menunggu paling lama 5 detik
-  Dan request lain yang datang saat lock dipegang langsung dijawab 429
-  Dan kegagalan selama jendela tidak memperpanjang jendela 60 menit
-
-Skenario: Aktivasi TOTP dari Pengaturan
-  Diberikan akun tanpa TOTP dan pemilik sudah login
-  Ketika pemilik membuka Pengaturan > Akun, memasukkan password saat ini, lalu mengirim kode TOTP valid
-  Maka TOTP aktif setelah kode valid
-  Dan totp_last_used_step berisi langkah waktu kode yang diterima
-  Dan 10 kode pemulihan ditampilkan sekali
-  Dan semua sesi lain dibatalkan sedangkan sesi saat ini tetap
-  Dan rahasia TOTP tersimpan terenkripsi APP_KEY
-
-Skenario: Aktivasi TOTP dari Pengaturan ditolak
-  Diberikan akun tanpa TOTP dan pemilik sudah login
-  Ketika kode TOTP salah dimasukkan 5 kali per akun dalam 15 menit
-  Maka konfirmasi aktivasi berikutnya ditolak (429), termasuk untuk kode yang benar, sampai jendela berakhir
-  Dan kegagalan selama ditahan tidak memperpanjang jendela
-  Dan TOTP belum aktif, kode pemulihan belum dibuat, dan sesi lain belum dibatalkan
-
-Skenario: Aktivasi TOTP dari Pengaturan tanpa password yang benar
-  Diberikan akun tanpa TOTP
-  Ketika password saat ini salah
-  Maka aktivasi ditolak dan kesalahan dihitung pada pembatas konfirmasi password
-
-Skenario: TOTP yang sudah aktif tidak dapat diganti dari Pengaturan
-  Diberikan akun dengan TOTP aktif
+Skenario: Verifikasi dua faktor yang sudah aktif tidak dapat dinonaktifkan dari web
+  Diberikan akun dengan verifikasi dua faktor terkonfirmasi
   Ketika pemilik membuka Pengaturan > Akun
-  Maka tidak ada tombol nonaktifkan atau ganti TOTP
+  Maka tidak ada tombol nonaktifkan verifikasi dua faktor
+  Dan rute menonaktifkan verifikasi dua faktor ditolak
   Dan pendaftaran ulang hanya lewat user:reset
+
+Skenario: Ganti password lewat Fortify
+  Diberikan akun yang sudah login dengan verifikasi dua faktor terkonfirmasi
+  Ketika pemilik mengirim PUT /user/password dengan password saat ini dan password baru yang valid
+  Maka password baru tersimpan sebagai hash argon2id di users.password
+  Dan semua sesi lama tidak dapat dipakai lagi
+  Dan verifikasi dua faktor tetap terkonfirmasi
+
+Skenario: Ganti username di Pengaturan > Akun
+  Diberikan akun yang sudah login dan password saat ini benar
+  Ketika pemilik mengirim PUT /settings/akun dengan username baru
+  Maka username di users berubah
+  Dan semua sesi lama tidak dapat dipakai lagi
+  Dan verifikasi dua faktor tetap terkonfirmasi
 
 Skenario: Request tanpa CSRF token
   Ketika request pengubah state dikirim tanpa token CSRF
@@ -940,60 +933,38 @@ Skenario: Sesi berakhir
   Maka sesi lama tidak dapat dipakai lagi
 
 Skenario: Redirect tidak aman
-  Ketika login dengan parameter next berupa URL absolut
+  Ketika login dengan parameter next berupa URL absolut atau protocol-relative
   Maka redirect diabaikan dan pemilik diarahkan ke halaman daftar
 
-Skenario: Data /setup tertunda di sesi
+Skenario: GET /setup menampilkan form akun
   Diberikan aplikasi baru tanpa akun dengan kode setup aktif
-  Ketika pemilik mengirim POST /setup tanpa pilihan lewati
-  Maka data tertunda (username, hash password, rahasia TOTP terenkripsi, dan hash 10 kode pemulihan) hanya disimpan di sesi server
-  Dan belum ada baris users yang ditulis
-  Dan rahasia TOTP serta 10 kode pemulihan ditampilkan sekali
-  Dan GET /setup selalu menampilkan form awal tanpa rahasia TOTP atau kode pemulihan
-
-Skenario: GET /setup selalu form awal
-  Diberikan payload /setup tertunda di sesi server
   Ketika pemilik membuka GET /setup
-  Maka form awal tampil tanpa rahasia TOTP atau kode pemulihan
-  Dan tidak menulis users dan tidak menghanguskan kode setup
+  Maka form kode setup, username, dan password tampil
+  Dan tidak ada rahasia verifikasi dua faktor atau kode pemulihan yang ditampilkan
 
-Skenario: Jalur lewati /setup
+Skenario: POST /setup membuat akun pertama
   Diberikan aplikasi baru tanpa akun dengan kode setup aktif
-  Ketika pemilik mengirim POST /setup dengan skip_totp=1, kode setup, username, dan password
-  Maka satu transaksi membuat akun aktif dengan login_enabled benar, totp_secret NULL, dan totp_last_used_step NULL
-  Dan tidak ada rahasia TOTP atau kode pemulihan yang dibuat
-  Dan kode setup dihanguskan dan payload tertunda dihapus
-  Dan pemilik diarahkan ke /login tanpa sesi otomatis
+  Ketika pemilik mengirim POST /setup dengan kode setup, username, dan password yang valid
+  Maka satu transaksi membuat akun aktif dengan login_enabled benar dan hash password argon2id di users.password
+  Dan kode setup dihanguskan (used_at)
+  Dan tidak ada data tertunda di sesi, tidak ada sesi yang dibuat, dan tidak ada rahasia verifikasi dua faktor atau kode pemulihan yang dibuat
+  Dan pemilik diarahkan ke /login
+  Dan setelah login pemilik dapat mengaktifkan verifikasi dua faktor dari Pengaturan > Akun
 
-Skenario: Akun pertama dengan TOTP
-  Diberikan payload /setup tertunda dengan rahasia TOTP yang ditampilkan
-  Ketika pemilik mengirim POST /setup/totp dengan kode TOTP valid
-  Maka satu transaksi menulis akun, 10 hash kode pemulihan, dan menghanguskan kode setup
-  Dan totp_last_used_step diisi langkah waktu kode yang diterima
-  Dan payload tertunda dihapus
-  Dan akun aktif serta dapat login
+Skenario: Akun pertama tanpa langkah TOTP
+  Diberikan akun dibuat lewat POST /setup
+  Ketika pemilik login dengan username dan password itu
+  Maka halaman daftar lowongan terbuka tanpa tantangan dua faktor
 
-Skenario: Akun pertama jalur TOTP belum aktif bila kode salah
-  Diberikan payload /setup tertunda
-  Ketika kode TOTP salah
-  Maka akun belum aktif, kode setup belum hangus, dan belum ada baris users yang ditulis
-  Dan payload tertunda tetap di sesi sampai kode setup diganti atau dipakai
-
-Skenario: Tahap /setup dibatasi lajunya
-  Diberikan permintaan ke /setup atau /setup/totp
-  Ketika gagal 5 kali dari satu IP dalam 15 menit
-  Maka percobaan berikutnya dari IP itu ditolak (429), termasuk jalur lewati dan kode TOTP benar, sampai jendela berakhir
-  Dan POST /setup/totp tanpa payload tertunda yang sah ditolak
-
-Skenario: Payload /setup ditolak bila kode setup diganti atau dipakai
-  Diberikan sesi dengan payload /setup tertunda
-  Ketika kode setup diganti atau sudah dipakai
-  Maka payload tertunda dibatalkan dan POST /setup/totp ditolak
+Skenario: Endpoint TOTP lama tidak tersedia
+  Ketika klien memanggil /setup/totp, /login/totp, /settings/akun/totp, /settings/akun/totp/confirm, atau mengirim skip_totp
+  Maka permintaan ditolak dan tidak mengubah akun
+  Dan tidak ada data tertunda /setup yang disimpan di sesi
 
 Skenario: Start ulang sebelum akun dibuat
   Diberikan aplikasi belum punya baris users dan container web sudah menerbitkan kode setup
   Ketika container web di-start ulang sebelum akun dibuat
-  Maka kode lama tidak berlaku, kode baru terbit, dan payload /setup tertunda dari kode lama dibatalkan
+  Maka kode lama tidak berlaku dan kode baru terbit
 
 Skenario: Container lain tidak menerbitkan kode setup
   Diberikan aplikasi belum punya baris users
@@ -1007,10 +978,12 @@ Skenario: Pemulihan tidak diganti start ulang web
 
 Skenario: Pemulihan akses
   Ketika pemilik menjalankan user:reset di server
-  Maka kode setup baru terbit, semua sesi lama tidak dapat dipakai lagi, dan pembatas tahap TOTP serta aktivasi TOTP direset
-  Dan rahasia TOTP, totp_last_used_step, serta kode pemulihan lama dihapus dan login_enabled tetap salah
-  Dan password lama tidak berlaku lagi sampai jalur lewati /setup atau POST /setup/totp dengan kode valid mengaktifkan akun
-  Dan setelah reset pemilik boleh memilih TOTP atau lewati di /setup
+  Maka kode setup baru terbit dan kode setup lama hangus
+  Dan semua sesi lama tidak dapat dipakai lagi
+  Dan users.two_factor_secret dan users.two_factor_recovery_codes dihapus serta users.two_factor_confirmed_at kosong
+  Dan login_enabled tetap salah dan password lama tidak berlaku lagi sampai POST /setup berhasil
+  Dan GET /setup menampilkan form kode setup, username, dan password
+  Dan setelah POST /setup berhasil pemilik dapat mendaftarkan ulang verifikasi dua faktor dari Pengaturan > Akun lewat rute Fortify
 ```
 
 **AC-02 — Tambah sumber → Tes → Aktif** (FR-SOURCE-04–08, FR-COLLECT-13/14, NFR-SEC-15)
