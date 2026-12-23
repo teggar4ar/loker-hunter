@@ -1,12 +1,13 @@
 # Loker Hunter — Software Requirements Specification (SRS)
 
-> **Versi:** 1.7 (draft)
+> **Versi:** 1.8 (draft)
 > **Tanggal:** 2026-12-23
-> **Status:** Dokumen requirement resmi proyek, sumber kebenaran tunggal untuk "apa" yang harus dilakukan sistem. Rincian desain ada di `sdd.md` v0.8.
+> **Status:** Dokumen requirement resmi proyek, sumber kebenaran tunggal untuk "apa" yang harus dilakukan sistem. Rincian desain ada di `sdd.md` v0.9.
+> **Perubahan v1.8:** Alur `/setup` disimpan sementara di sesi server sampai TOTP valid; skema YAML daftar acuan (satu file per `list_kind`, batas 256 KB, satu item salah menolak seluruh file); pembatas tahap TOTP per akun (10 kode salah/60 menit, dari IP mana pun).
 > **Perubahan v1.7:** Aturan keluar `dikecualikan` dan requeue `bukan_lowongan`, recompute profil dua arah, reservasi kuota lowongan baru, status/streak collector, status Tes sumber, serta riwayat kuota dan outbox yang tidak ikut terhapus.
 > **Perubahan v1.6:** Algoritma hash ditetapkan: kode setup acak 128 bit memakai SHA-256 (FR-AUTH-10), kode pemulihan memakai argon2id (FR-AUTH-13).
 > **Perubahan v1.5:** Pembatas login diselaraskan (5 gagal/15 menit per IP ditahan 429; batas akun 20 kegagalan dalam jendela tetap 60 menit, diserialkan lewat lock tanpa sleep; login lengkap mereset hitungan dan jendela; termasuk pengaturan M Notifikasi/Operasional, rentang cadangan 1 sampai plafon−1 dan validasi silang, `ai_daily_cap` mode token, kuota efektif minimal 1, `SoftNotFoundRecheckJob` independen dari jadwal crawl, kunci dedupe biaya `budget:{tanggal}:{warning|100}`; "teruji" hanya untuk LLM dan email maksimal "terisi" plus saran kirim email uji; kode setup diterbitkan entrypoint `web` hanya bila belum ada baris `users`; perubahan penerima email hanya butuh konfirmasi password, rahasia terhapus hanya saat base URL/host/port berubah).
-> **Dokumen pasangan:** `sdd.md` v0.8 (Software Design Document) menjelaskan **bagaimana** requirement di dokumen ini dipenuhi. `CHANGELOG.md` memuat riwayat keputusan dan perubahan.
+> **Dokumen pasangan:** `sdd.md` v0.9 (Software Design Document) menjelaskan **bagaimana** requirement di dokumen ini dipenuhi. `CHANGELOG.md` memuat riwayat keputusan dan perubahan.
 > **Lisensi proyek:** MIT.
 
 ## Daftar isi
@@ -98,14 +99,14 @@ Istilah domain ada di **Lampiran A**. Istilah desain (mis. inti penilaian, outbo
 
 ### 1.6 Referensi dan pembagian peran dokumen
 
-**Referensi:** `sdd.md` v0.8; `CHANGELOG.md` (riwayat perubahan); panduan struktur SRS dari Perforce (*How to Write a Software Requirements Specification (SRS) Document*).
+**Referensi:** `sdd.md` v0.9; `CHANGELOG.md` (riwayat perubahan); panduan struktur SRS dari Perforce (*How to Write a Software Requirements Specification (SRS) Document*).
 
 **Pembagian kepemilikan** agar tidak ada duplikasi antara SRS dan SDD:
 
 | Topik | Pemilik | Dokumen lain |
 |---|---|---|
 | Tujuan, ruang lingkup, kebutuhan pengguna, requirement, aturan bisnis, nilai default, kriteria penerimaan, fase rilis | **SRS** | SDD hanya merujuk ID |
-| Arsitektur, proses runtime, antrean, modul, pilihan teknologi (E1–E57) | **SDD** §3, Lampiran A | SRS merujuk (NFR-TECH-01) |
+| Arsitektur, proses runtime, antrean, modul, pilihan teknologi (E1–E60) | **SDD** §3, Lampiran A | SRS merujuk (NFR-TECH-01) |
 | Use case, peta halaman, perilaku halaman, transisi state pipeline | **SDD** §2 | SRS hanya menyebut nama state dan aturannya |
 | Desain data (tabel, enumerasi, transaksi) | **SDD** §4 | SRS §4.1 memuat persyaratan data saja |
 | Rute web, protokol layanan luar, skema keluaran LLM, perintah CLI | **SDD** §5 | SRS §3.3 memuat aturan antarmuka saja |
@@ -146,6 +147,9 @@ Istilah domain ada di **Lampiran A**. Istilah desain (mis. inti penilaian, outbo
 | Daftar acuan dan kata kunci Program Pelatihan | FR-SETTINGS-10, FR-JOB-05 |
 | Jenis dan level lowongan | FR-JOB-02, FR-JOB-05 |
 | Hak akses dan sesi | FR-AUTH-03, FR-AUTH-05, FR-AUTH-09 |
+| Alur `/setup` tertunda dan pendaftaran TOTP | FR-AUTH-10, FR-AUTH-12, FR-AUTH-13 |
+| Pembatas tahap TOTP | FR-AUTH-09, FR-AUTH-13 |
+| Skema YAML daftar acuan | FR-SETTINGS-11 |
 | Verifikasi dua faktor (TOTP) dan kode pemulihan | FR-AUTH-13 |
 | Anti-SSRF tingkat aplikasi dan aturan alamat | NFR-SEC-15 (alamat LLM/SMTP: NFR-SEC-18) |
 | Data terstruktur JSON-LD dan prioritas field | FR-COLLECT-21 |
@@ -264,11 +268,11 @@ Asumsi teknis dan risiko implementasi (mis. kemampuan peramban headless di conta
 | FR-AUTH-06 | Semua request yang mengubah state harus memakai token CSRF dan pemeriksaan Origin/Referer; `SameSite` tidak boleh menjadi satu-satunya proteksi. | MVP | — |
 | FR-AUTH-07 | Setelah login, redirect ke `next` hanya boleh bila berupa path relatif same-origin; URL absolut atau protocol-relative harus ditolak; default ke halaman daftar. | MVP | — |
 | FR-AUTH-08 | Password harus disimpan sebagai hash argon2id di database, bukan plaintext; panjang minimal 12 karakter. Hash tidak boleh di-log. | MVP | — |
-| FR-AUTH-09 | Sistem harus membatasi login (password, TOTP, dan kode pemulihan; FR-AUTH-13) dengan dua pembatas. **(a) Per IP:** maksimal 5 percobaan gagal per 15 menit; setelah itu IP ditahan dan semua percobaan dari IP itu ditolak (429), termasuk percobaan dengan kredensial benar, sampai jendela tetap 15 menit sejak kegagalan pertama berakhir; percobaan selama ditahan tidak memperpanjang jendela. **(b) Per akun:** semua kegagalan yang sampai ke `POST /login` (password, TOTP, kode pemulihan, dan username salah) dihitung; username salah sengaja ikut dihitung karena hanya ada satu akun sehingga hitungannya praktis global. Jendela akun tetap 60 menit sejak kegagalan pertama, bukan bergulir. Setelah 20 kegagalan dalam jendela itu, verifikasi berikutnya diserialkan per akun lewat lock: satu request menunggu paling lama 5 detik, dan request lain yang datang saat lock sedang dipegang langsung dijawab 429; tidak ada sleep di dalam request. Login lengkap (password dan TOTP/kode pemulihan lolos) mereset hitungan dan jendela kedua pembatas. Kegagalan `/setup` dan konfirmasi password tidak dihitung pada kedua pembatas ini. | MVP | T |
-| FR-AUTH-10 | **Pembuatan akun pertama.** Saat aplikasi pertama kali berjalan tanpa akun, entrypoint container `web` menjalankan perintah internal (hanya bila perintah yang dijalankan adalah php-fpm) untuk mencetak kode setup sekali pakai (acak 128 bit) ke log container dan hanya menyimpan hash SHA-256-nya (cukup karena kodenya acak 128 bit); worker, collector, dan perintah CLI lain tidak pernah menerbitkan kode. Kode diterbitkan hanya bila tidak ada baris `users` sama sekali. Selama belum ada baris `users`, setiap start ulang container `web` menerbitkan kode baru dan membatalkan kode sebelumnya. Saat pemulihan (`FR-AUTH-12`), baris `users` sudah ada dengan `login_enabled` salah, sehingga start ulang `web` tidak mengganti kode dari `user:reset`. Perintah artisan yang sama dapat dijalankan manual sebagai jaring pengaman. Layar "Buat akun" hanya dapat dipakai dengan kode itu dan tidak tersedia setelah akun ada; akun baru aktif setelah pemilik menetapkan username, password, dan mendaftarkan TOTP dengan kode yang valid (FR-AUTH-13). Kode hangus setelah akun aktif. Mencetak kode setup ke log adalah satu-satunya pengecualian atas larangan rahasia di log (NFR-SEC-10). | MVP | — |
+| FR-AUTH-09 | Sistem harus membatasi login (password, TOTP, dan kode pemulihan; FR-AUTH-13) dengan tiga pembatas. **(a) Per IP:** maksimal 5 percobaan gagal per 15 menit; setelah itu IP ditahan dan semua percobaan dari IP itu ditolak (429), termasuk percobaan dengan kredensial benar, sampai jendela tetap 15 menit sejak kegagalan pertama berakhir; percobaan selama ditahan tidak memperpanjang jendela. **(b) Per akun:** semua kegagalan yang sampai ke `POST /login` (password, TOTP, kode pemulihan, dan username salah) dihitung; username salah sengaja ikut dihitung karena hanya ada satu akun sehingga hitungannya praktis global. Jendela akun tetap 60 menit sejak kegagalan pertama, bukan bergulir. Setelah 20 kegagalan dalam jendela itu, verifikasi berikutnya diserialkan per akun lewat lock: satu request menunggu paling lama 5 detik, dan request lain yang datang saat lock sedang dipegang langsung dijawab 429; tidak ada sleep di dalam request. **(c) Tahap TOTP per akun:** maksimal 10 kode TOTP atau kode pemulihan salah per akun dalam jendela tetap 60 menit sejak kegagalan pertama, dari IP mana pun. Setelah itu tahap TOTP ditolak (429) sampai jendela berakhir, termasuk untuk kode yang benar. Login lengkap (password dan TOTP/kode pemulihan lolos) mereset hitungan dan jendela ketiga pembatas; `user:reset` mereset pembatas (c). Kegagalan `/setup` (termasuk `/setup/totp`) dan konfirmasi password tidak dihitung pada ketiga pembatas ini. | MVP | T |
+| FR-AUTH-10 | **Pembuatan akun pertama dan alur `/setup` tertunda.** Saat aplikasi pertama kali berjalan tanpa akun, entrypoint container `web` menjalankan perintah internal (hanya bila perintah yang dijalankan adalah php-fpm) untuk mencetak kode setup sekali pakai (acak 128 bit) ke log container dan hanya menyimpan hash SHA-256-nya (cukup karena kodenya acak 128 bit); worker, collector, dan perintah CLI lain tidak pernah menerbitkan kode. Kode diterbitkan hanya bila tidak ada baris `users` sama sekali. Selama belum ada baris `users`, setiap start ulang container `web` menerbitkan kode baru dan membatalkan kode sebelumnya. Saat pemulihan (`FR-AUTH-12`), baris `users` sudah ada dengan `login_enabled` salah, sehingga start ulang `web` tidak mengganti kode dari `user:reset`. Perintah artisan yang sama dapat dijalankan manual sebagai jaring pengaman. **`POST /setup`** memvalidasi kode setup aktif dan hanya menyimpan data tertunda di sesi server: username, hash password, rahasia TOTP yang dienkripsi dengan `APP_KEY`, dan hash argon2id untuk 10 kode pemulihan; **belum ada yang ditulis ke `users`**. Respons `POST /setup` menampilkan rahasia TOTP (QR/teks) dan 10 kode pemulihan plain text sekali; `GET /setup` tidak pernah menampilkan ulang rahasia. **`POST /setup/totp`** hanya menerima sesi tertunda itu, memakai pembatas `/setup` (5 kegagalan/15 menit per IP), dan memeriksa kode setup masih aktif. Bila kode TOTP valid, satu transaksi menulis baris `users` (pada pemulihan: mengganti username, hash password, rahasia TOTP, `totp_last_used_step=NULL`, dan `login_enabled=true` pada baris yang ada), menulis 10 hash kode pemulihan, menghanguskan kode setup (`used_at`), dan menghapus data tertunda dari sesi. Bila kode setup sudah diganti atau dipakai, data sesi tertunda dibatalkan dan permintaan ditolak. `login_enabled` tetap salah sampai TOTP valid. Tidak ada kolom state baru. Layar "Buat akun" hanya dapat dipakai dengan kode setup aktif dan tidak tersedia setelah akun aktif; akun baru aktif setelah TOTP valid. Kode hangus setelah akun aktif. Mencetak kode setup ke log adalah satu-satunya pengecualian atas larangan rahasia di log (NFR-SEC-10). | MVP | — |
 | FR-AUTH-11 | Pemilik harus dapat mengubah username dan password di bagian Akun pada halaman Pengaturan dengan memasukkan password saat ini. Perubahan membatalkan semua sesi (FR-AUTH-05); TOTP tetap berlaku. | MVP | — |
-| FR-AUTH-12 | **Pemulihan akses.** Karena tidak ada reset lewat email, pemulihan dilakukan lewat perintah CLI `user:reset` di server yang membatalkan semua sesi, **menonaktifkan login** (password lama tidak berlaku lagi), menghapus rahasia TOTP dan kode pemulihan, dan menerbitkan kode setup baru ke keluaran perintah. Login aktif kembali setelah pemilik memakai kode itu di layar pembuatan akun untuk menetapkan username dan password baru serta mendaftarkan ulang TOTP (FR-AUTH-10, FR-AUTH-13). Tidak ada jalur pemulihan lewat web. | MVP | — |
-| FR-AUTH-13 | **Verifikasi dua faktor (TOTP).** Setelah password benar, login harus meminta kode TOTP (RFC 6238, SHA-1, 6 digit, periode 30 detik, toleransi ±1 langkah; tingkat T) atau satu kode pemulihan. TOTP wajib didaftarkan saat pembuatan akun di `/setup`: sistem menampilkan rahasia TOTP untuk aplikasi autentikator dan **10 kode pemulihan** sekali pakai (default, tingkat T) yang hanya ditampilkan sekali; pemilik harus memasukkan kode TOTP yang valid untuk mengaktifkan akun. Rahasia TOTP disimpan terenkripsi dengan `APP_KEY` di database; kode pemulihan hanya disimpan hash argon2id-nya. Kode TOTP yang sudah diterima tidak boleh diterima lagi (anti-replay: langkah waktu terakhir yang diterima disimpan). Kode pemulihan hangus setelah dipakai. Percobaan TOTP atau kode pemulihan yang gagal dihitung pada pembatas login yang sama (FR-AUTH-09); jawaban tidak boleh membedakan kode salah jenis apa pun. `user:reset` menghapus rahasia TOTP dan kode pemulihan sehingga pendaftaran ulang lewat `/setup` wajib (FR-AUTH-12). | MVP | T |
+| FR-AUTH-12 | **Pemulihan akses.** Karena tidak ada reset lewat email, pemulihan dilakukan lewat perintah CLI `user:reset` di server yang membatalkan semua sesi, **menonaktifkan login** (password lama tidak berlaku lagi), menghapus rahasia TOTP dan kode pemulihan, mereset pembatas tahap TOTP (FR-AUTH-09), dan menerbitkan kode setup baru ke keluaran perintah. `user:reset` memakai alur `/setup` tertunda yang sama: tidak menulis username, password, atau TOTP baru ke `users` sampai `POST /setup/totp` valid; `POST /setup` hanya menyimpan data tertunda di sesi server dan `login_enabled` tetap salah selama tahap itu. Login aktif kembali setelah `POST /setup/totp` menulis/memperbarui akun dalam satu transaksi (FR-AUTH-10, FR-AUTH-13). Tidak ada jalur pemulihan lewat web. | MVP | — |
+| FR-AUTH-13 | **Verifikasi dua faktor (TOTP).** Setelah password benar, login harus meminta kode TOTP (RFC 6238, SHA-1, 6 digit, periode 30 detik, toleransi ±1 langkah; tingkat T) atau satu kode pemulihan. TOTP wajib didaftarkan saat pembuatan akun di `/setup`: `POST /setup` menampilkan rahasia TOTP untuk aplikasi autentikator dan **10 kode pemulihan** sekali pakai (default, tingkat T) yang hanya ditampilkan sekali; rahasia TOTP dan hash kode pemulihan ditahan di sesi server (rahasia TOTP terenkripsi `APP_KEY`) dan baru ditulis ke database setelah pemilik memasukkan kode TOTP yang valid di `POST /setup/totp` (FR-AUTH-10). Setelah aktif, rahasia TOTP disimpan terenkripsi `APP_KEY` di database; kode pemulihan hanya disimpan hash argon2id-nya. Kode TOTP yang sudah diterima tidak boleh diterima lagi (anti-replay: langkah waktu terakhir yang diterima disimpan). Kode pemulihan hangus setelah dipakai. Percobaan TOTP atau kode pemulihan yang gagal dihitung pada ketiga pembatas login (FR-AUTH-09), termasuk pembatas tahap TOTP per akun; jawaban tidak boleh membedakan kode salah jenis apa pun. `user:reset` menghapus rahasia TOTP dan kode pemulihan serta mereset pembatas tahap TOTP sehingga pendaftaran ulang lewat `/setup` wajib (FR-AUTH-12). | MVP | T |
 
 #### 3.1.2 Daftar lowongan (LIST)
 
@@ -360,7 +364,7 @@ Asumsi teknis dan risiko implementasi (mis. kemampuan peramban headless di conta
 | FR-SETTINGS-08 | Status `job_notifications` harus **diturunkan** dan bukan toggle bebas. Nilai efektif = release gate lulus ∧ tidak ada pause kualitas ∧ profil lengkap ∧ kanal email terkonfigurasi ∧ kanal email tidak dijeda (FR-NOTIF-14, FR-NOTIF-18). **Jeda biaya bukan syarat:** saat biaya habis hanya panggilan LLM operasional yang berhenti (NFR-COST-06); lowongan yang sudah selesai dianalisis tetap dinotifikasi. Jeda kanal email mematikan notifikasi lowongan tanpa menghentikan analisis; kandidat tetap memakai jendela kandidatnya dan dapat kedaluwarsa tanpa terkirim. Banner harus menampilkan status dan alasan bila mati. | MVP | — |
 | FR-SETTINGS-09 | `notifications.operational` adalah status turunan, bukan toggle manual: aktif otomatis begitu kanal email terkonfigurasi (FR-NOTIF-18) dan tidak sedang dijeda (FR-NOTIF-14); boleh aktif sebelum M7. Status dan alasannya ditampilkan di halaman Pengaturan. Bila belum aktif, pesan operasional masuk banner web dan log. | MVP | — |
 | FR-SETTINGS-10 | **Daftar acuan** (bidang beserta relasi terkait, wilayah, jurusan, sertifikasi gerbang) dan kata kunci Program Pelatihan (FR-JOB-05) harus berada di database dengan nilai default dari kode (preset IT/SI dan Jabodetabek, berlabel "contoh"), diedit lewat halaman web (FR-SETTINGS-11), dan berversi. Nilai yang sudah dipakai profil atau lowongan tidak dapat dihapus, hanya diarsipkan; kode nilai stabil. Perubahan diterapkan lewat tombol **Terapkan** (bukan simpan per baris) dengan pratinjau dampak: jumlah lowongan yang akan diekstrak ulang dan perkiraan biaya. Setiap Terapkan harus menghasilkan versi daftar baru yang append-only (jenis daftar, nomor versi, snapshot, hash); versi aktif ditunjuk oleh penanda versi yang dipakai ekstraksi, analisis, dan prefilter. Ekstraksi dan analisis mencatat versi + hash daftar, dan prefilter menerima konfigurasi daftar acuan aktif (bidang target, relasi kode bidang, versi daftar) sehingga relasi bidang tidak di-hardcode dan analisis lama dapat direproduksi. Menerapkan perubahan daftar yang dipakai ekstraksi (bidang, wilayah, jurusan, sertifikasi) memicu satu gelombang ekstraksi ulang prioritas terendah dan evaluasi ulang prefilter/gerbang, tunduk anggaran, dan **tidak mematikan notifikasi**: versi daftar dicatat di analisis dan evaluasi sebagai informasi, bukan syarat kecocokan release gate. Kata kunci Program Pelatihan hanya memicu penentuan ulang jenis oleh backend (FR-JOB-05). Impor YAML menulis ke draf dan baru berlaku setelah Terapkan. Isi dropdown Profil mengambil dari daftar ini. | MVP | D |
-| FR-SETTINGS-11 | Sistem harus menyediakan halaman web "Daftar acuan" (bagian pada Pengaturan, terpisah dari Profil) dengan tab per daftar dan tab kata kunci Program Pelatihan, mencakup tambah, ubah, arsip, pilihan mode pencocokan per kata kunci dengan inferensi awal (FR-JOB-05), dan tombol Terapkan dengan pratinjau dampak (FR-SETTINGS-10), serta **impor dan ekspor berkas YAML** untuk berbagi preset antar pengguna. Impor memakai parser aman (tanpa tag yang dapat mengeksekusi kode), batas ukuran, dan validasi skema yang sama dengan form web; impor menulis ke draf dan baru berlaku setelah Terapkan. Paket preset per negara/bidang tetap Ditunda (§3.5.2). | MVP | — |
+| FR-SETTINGS-11 | Sistem harus menyediakan halaman web "Daftar acuan" (bagian pada Pengaturan, terpisah dari Profil) dengan tab per daftar dan tab kata kunci Program Pelatihan, mencakup tambah, ubah, arsip, pilihan mode pencocokan per kata kunci dengan inferensi awal (FR-JOB-05), dan tombol Terapkan dengan pratinjau dampak (FR-SETTINGS-10), serta **impor dan ekspor berkas YAML** untuk berbagi preset antar pengguna. **Skema YAML:** satu berkas hanya untuk satu `list_kind` (`bidang`, `wilayah`, `jurusan`, `sertifikasi`, atau `kata_kunci_program_pelatihan`) dengan kunci tingkat atas tepat `version` (bilangan bulat bernilai 1), `list_kind`, dan `items` (daftar objek). Setiap item wajib memiliki `code` (string tidak kosong, unik dalam berkas) dan `label` (string tidak kosong); khusus `kata_kunci_program_pelatihan` wajib `match_mode` (`phrase_ci` atau `abbrev_upper`), dan khusus `bidang` boleh memuat `related_codes` (daftar `code` yang harus ada di berkas yang sama). Field opsional dengan nilai default: `aliases` (daftar string, default kosong), `related_codes` (hanya `bidang`, default kosong), `is_archived` (boolean, default `false`), `is_example` (boolean, default `false`), dan `sort_order` (bilangan bulat, default 0); kunci asing ditolak. **Keamanan dan validasi:** ukuran berkas maksimal 256 KB; parser YAML aman tanpa tag/kustom objek yang dapat mengeksekusi kode atau membentuk objek, tanpa dokumen ganda, dan menolak anchor/alias ekspansif; tipe dan nilai divalidasi; **satu item tidak valid menolak seluruh berkas** tanpa mengubah draf, dengan pesan yang menyebut baris/item dan field yang salah. Impor hanya menulis ke draf (belum berlaku) dan baru berlaku setelah **Terapkan**; ekspor dan preset bawaan memakai skema yang sama dan tidak memuat data di luar daftar. Paket preset per negara/bidang tetap Ditunda (§3.5.2). | MVP | — |
 | FR-SETTINGS-12 | **Kartu Setup dan banner.** Halaman utama harus menampilkan kartu "Setup" berisi lima langkah dengan status belum/terisi/teruji; status "teruji" hanya untuk penyedia LLM (lewat Tes koneksi yang menyimpan `last_test_ok`), sedangkan langkah email maksimal berstatus "terisi" karena validasi saat simpan hanya memeriksa format dan aturan alamat, bukan kredensial SMTP. Pada langkah email ditampilkan petunjuk "disarankan kirim email uji". Langkah lainnya adalah profil, sumber pertama, dan evaluasi kualitas (release gate). Prasyarat ditampilkan (mis. "notifikasi lowongan butuh email terkonfigurasi dan profil lengkap"). Langkah dapat dikerjakan dalam urutan apa pun, tidak ada wizard wajib, dan kartu hilang setelah semuanya selesai. Bagian yang belum dikonfigurasi juga tampil sebagai banner (NFR-UX-06) dengan tautan ke bagiannya. | MVP | — |
 | FR-SETTINGS-13 | **Pengaman rahasia.** (a) Rahasia (kunci LLM, kredensial SMTP) harus disimpan terenkripsi di database, bukan plaintext; (b) write-only: setelah disimpan hanya tampil sebagai "terisi"; (c) mengubah base URL LLM, host atau port SMTP, kunci atau kredensial, atau alamat penerima memerlukan konfirmasi password (kesalahan password pada konfirmasi dibatasi lajunya secara terpisah dari login, mengikuti pola FR-AUTH-09), dan mengganti base URL atau host/port SMTP mewajibkan kunci atau kredensial diinput ulang (nilai lama dihapus); (d) alamat lokal/internal hanya boleh diizinkan bila diaktifkan eksplisit lewat konfigurasi lingkungan server di luar web (default tidak aktif; FR-LLM-04, NFR-SEC-18); (e) komponen pengumpul tidak boleh dapat membaca rahasia, tabel `settings`, atau `reference_items`; nilai pengaturan dan daftar acuan yang dibutuhkannya diteruskan lewat payload job oleh komponen yang berhak membaca pengaturan (FR-COLLECT-18). Rahasia tidak boleh masuk log (NFR-SEC-10). Tes koneksi LLM dan email dijalankan di latar belakang; web hanya menyimpan dan tidak pernah membaca kembali rahasia. | MVP | — |
 | FR-SETTINGS-14 | **Tingkat pengaturan.** (**M**) Setelan operasional, bebas diedit dan tidak memengaruhi release gate: frekuensi cek crawl (default 6 jam, rentang 1–24 jam), kuota AI harian `ai_daily_cap` (default 100, rentang 1–100), target dan cap biaya (masing-masing rentang 0,01–1000,00 USD/bulan, target ≤ cap) beserta ambang peringatan (default 80% dari cap, rentang 1–99, harus <100), harga model, jam digest (`HH:MM` WIB, 00:00–23:59), N digest (default 10, rentang 1–50), threshold notifikasi (65–100), batas email individual per run (default 10, rentang 1–10, hanya dapat diturunkan dari default), plafon harian email (wajib, default 100, rentang 1–1000) dan cadangan operasional (default 10, rentang 1 sampai plafon−1, harus < plafon), serta parameter pemanggilan per profil LLM (FR-LLM-06–09). (**S**) Penilaian lanjutan, diedit dengan peringatan dan terikat release gate: bobot kategori dan kepentingan, batas kategori, nilai cap peran, ambang coverage dan confidence, angka prefilter pengalaman, dan batas item atomik; UI memvalidasi relasi antarnilai (mis. cap harus lebih kecil dari batas kategori, FR-AI-05). Mengubahnya menaikkan versi aturan penilaian, menghitung ulang skor tanpa LLM, dan mematikan notifikasi lowongan sampai evaluasi lulus. (**D**) Daftar acuan dan kata kunci Program Pelatihan (FR-SETTINGS-10). (**T**) Tetap di kode dan tidak tampil di web: parameter keamanan (rate limit login, batas redirect, aturan anti-SSRF, kebijakan password), kesopanan terhadap situs (jeda per domain, paralelisme, robots.txt, timeout), retensi data, retry dan circuit breaker LLM, masa berlaku kunci, batas respons, target evaluasi, time-box, ambang runtime monitor, jumlah kasus injeksi, rubrik dan skema keluaran, batas crawl, aturan kedaluwarsa, jendela kandidat, backlog guard, batas retry manual, daftar pemicu render, durasi maksimum run evaluasi, margin kapasitas, dan ambang indikator kapasitas (3 hari berturut-turut, 10%, jendela 7 hari, minimal 20 lowongan). Mengubah tingkat T berarti mengubah kode dan men-deploy versi baru, sehingga tercatat di riwayat perubahan kode. | MVP | — |
@@ -521,13 +525,13 @@ Aturan autentikasi, sesi, CSRF, redirect, TOTP, dan kode pemulihan punya rumah k
 | NFR-SEC-01 | Password harus disimpan sebagai hash di database, bukan plaintext dan bukan di repo atau environment (FR-AUTH-08). | MVP | — |
 | NFR-SEC-02 | Sesi server-side harus memiliki masa berlaku, logout, dan invalidasi saat password berubah (FR-AUTH-05). | MVP | — |
 | NFR-SEC-03 | HTTPS wajib untuk akses publik (mis. lewat reverse proxy dengan sertifikat otomatis). | MVP | — |
-| NFR-SEC-04 | Endpoint login (password, TOTP, dan kode pemulihan) harus dibatasi lajunya dengan angka terukur (FR-AUTH-09, FR-AUTH-13); pembatas memakai alamat IP klien nyata dan tidak dapat dilewati dengan memalsukan header IP dari luar proxy internal. | MVP | T |
+| NFR-SEC-04 | Endpoint login (password, TOTP, dan kode pemulihan) harus dibatasi lajunya dengan angka terukur: pembatas per IP (5 kegagalan/15 menit), per akun (20 kegagalan/60 menit), dan pembatas tahap TOTP per akun (10 kode TOTP/kode pemulihan salah/60 menit, berlaku lintas IP) (FR-AUTH-09, FR-AUTH-13). Pembatas per IP memakai alamat IP klien nyata dan tidak dapat dilewati dengan memalsukan header IP dari luar proxy internal. | MVP | T |
 | NFR-SEC-05 | Data berikut tidak boleh diinput sama sekali: nama lengkap, alamat rumah, nomor telepon, email pribadi, NIK, foto, status pernikahan, agama, data keluarga. Alamat email penerima notifikasi bukan bagian profil: ia konfigurasi di bagian Email halaman Pengaturan (FR-NOTIF-18). | MVP | — |
 | NFR-SEC-06 | Hanya tahun lahir dan kota/wilayah domisili yang boleh diinput sebagai data dasar. | MVP | — |
 | NFR-SEC-07 | **Payload LLM harus minim per field.** Ekstraksi tidak menerima profil. Analisis menerima: hard/soft skill; pengalaman (ID entri buram, posisi, deskripsi, teknologi; tanpa perusahaan/tanggal/durasi); proyek (ID entri buram, deskripsi, teknologi; tanpa nama); pendidikan (jenjang, jurusan kanonik, status studi; tanpa institusi/IPK/tahun lulus); sertifikasi (nama, issuer; tanpa tahun); target posisi. **Tidak dikirim:** tahun lahir, domisili, preferensi, bidang target, nilai gerbang, institusi, IPK, tahun lulus, tanggal, nama perusahaan, durasi. | MVP | — |
-| NFR-SEC-08 | Rahasia aplikasi (kunci API LLM, kredensial SMTP) dan rahasia TOTP (FR-AUTH-13) harus disimpan terenkripsi di database dengan kunci aplikasi, dan rahasia pada pengaturan bersifat write-only (FR-SETTINGS-13); kredensial infrastruktur (database, kunci aplikasi, penyimpanan backup, kunci privat enkripsi backup) tetap di konfigurasi lingkungan server, bukan di repo. Rahasia tidak boleh tampil di layar setelah disimpan atau masuk log. | MVP | — |
+| NFR-SEC-08 | Rahasia aplikasi (kunci API LLM, kredensial SMTP) dan rahasia TOTP (FR-AUTH-13) harus disimpan terenkripsi di database dengan kunci aplikasi, dan rahasia pada pengaturan bersifat write-only (FR-SETTINGS-13); data `/setup` yang belum dikonfirmasi hanya berada di sesi server (rahasia TOTP terenkripsi `APP_KEY`, password dan kode pemulihan hanya hash) sampai `POST /setup/totp` valid (FR-AUTH-10). Kredensial infrastruktur (database, kunci aplikasi, penyimpanan backup, kunci privat enkripsi backup) tetap di konfigurasi lingkungan server, bukan di repo. Rahasia tidak boleh tampil di layar setelah disimpan atau masuk log. | MVP | — |
 | NFR-SEC-09 | Teks lowongan diperlakukan sebagai input tidak tepercaya. Prompt injection harus diuji (FR-AI-22); keluaran LLM plain text; URL dari LLM dibuang; string canary dipakai untuk uji kebocoran. | MVP | — |
-| NFR-SEC-10 | Log tidak boleh memuat isi profil/deskripsi lowongan; hanya token/biaya dan metadata; retensi 30 hari; secret di-redact (termasuk rahasia TOTP dan kode pemulihan). Isi permintaan/jawaban LLM tidak dicatat (FR-LLM-15). Satu-satunya pengecualian adalah kode setup akun (FR-AUTH-10), yang boleh tercetak di log hanya sampai akun pertama dibuat. | MVP | T |
+| NFR-SEC-10 | Log tidak boleh memuat isi profil/deskripsi lowongan; hanya token/biaya dan metadata; retensi 30 hari; secret di-redact (termasuk rahasia TOTP, kode pemulihan, dan data tertunda `/setup`). Isi permintaan/jawaban LLM tidak dicatat (FR-LLM-15). Satu-satunya pengecualian adalah kode setup akun (FR-AUTH-10), yang boleh tercetak di log/keluaran CLI hanya sampai kode setup dipakai untuk mengaktifkan akun. | MVP | T |
 | NFR-SEC-11 | Semua request pengubah state harus dilindungi CSRF (FR-AUTH-06). | MVP | — |
 | NFR-SEC-12 | Redirect `next` setelah login hanya boleh same-origin relative path (FR-AUTH-07). | MVP | — |
 | NFR-SEC-13 | Memilih penyedia LLM yang tidak memakai data untuk training adalah **tanggung jawab pemilik** dan dijelaskan di dokumentasi; sistem tidak dapat memverifikasinya dan tidak memiliki flag persetujuan di pengaturan. Zero-retention bersifat best effort dan diperiksa terhadap konflik dengan prefix caching/batch; data tetap diminimalkan (NFR-SEC-07). Hal yang sama berlaku untuk penyedia email: memilih penyedia yang kebijakan penyimpanan isi pesannya dapat diterima adalah tanggung jawab pemilik; sistem menjaga isi email tetap minim (plain text, tanpa token pada link). | MVP | — |
@@ -602,7 +606,7 @@ Rancangan infrastruktur dan prosedur: SDD §7.
 
 | ID | Requirement | Prio | Cfg |
 |---|---|---|---|
-| NFR-TECH-01 | Pilihan teknologi (framework, front-end, basis data, antrean, topologi container, CI/CD, distribusi) mengikat sesuai keputusan di SDD §3.11 dan Lampiran A (E1–E57); SRS tidak mengulangnya. Model LLM dipatok dengan ID tetap per profil; evaluasi dapat dijalankan dari web atau CLI (FR-AI-21, FR-LLM-17, FR-AI-29). | MVP | — |
+| NFR-TECH-01 | Pilihan teknologi (framework, front-end, basis data, antrean, topologi container, CI/CD, distribusi) mengikat sesuai keputusan di SDD §3.11 dan Lampiran A (E1–E60); SRS tidak mengulangnya. Model LLM dipatok dengan ID tetap per profil; evaluasi dapat dijalankan dari web atau CLI (FR-AI-21, FR-LLM-17, FR-AI-29). | MVP | — |
 
 #### 3.2.8 Model kapasitas pipeline
 
@@ -680,7 +684,7 @@ Isi tiap milestone di tingkat kemampuan. Kriteria teknis "selesai" per milestone
 
 | Milestone | Kemampuan yang dihasilkan | AC |
 |---|---|---|
-| M1 — Fondasi web dan deploy | Auth dan sesi (akun dibuat lewat kode setup dengan pendaftaran TOTP wajib, kode pemulihan sekali pakai, login dua langkah; FR-AUTH-13), rate limit login memakai IP klien nyata di belakang Caddy, profil 9 kelompok, kerangka pengaturan (default di kode, override di database, rahasia terenkripsi, versi append-only) dengan bagian Akun, Operasional, dan Daftar acuan, kartu Setup, source registry, UI responsif berbahasa Indonesia; deploy VPS dengan HTTPS, CI/CD, cek anggaran bundel, backup harian dan restore test | AC-01 |
+| M1 — Fondasi web dan deploy | Auth dan sesi (akun dibuat lewat kode setup dengan pendaftaran TOTP wajib, data `/setup` tertunda di sesi server sampai TOTP valid, kode pemulihan sekali pakai, login dua langkah; FR-AUTH-10, FR-AUTH-13), rate limit login (per IP, per akun, dan pembatas tahap TOTP per akun) memakai IP klien nyata di belakang Caddy, profil 9 kelompok, kerangka pengaturan (default di kode, override di database, rahasia terenkripsi, versi append-only) dengan bagian Akun, Operasional, dan Daftar acuan (termasuk impor YAML daftar acuan; FR-SETTINGS-11), kartu Setup, source registry, UI responsif berbahasa Indonesia; deploy VPS dengan HTTPS, CI/CD, cek anggaran bundel, backup harian dan restore test | AC-01 |
 | M2 — Collection | Collector dengan anti-SSRF, Tes sumber, filter, dedupe URL, batas dan kunci crawl, penyimpanan lowongan (`first_seen` saat detail berhasil), peringatan crawl terpotong; verifikasi sandbox render peramban headless (bila sandbox penuh tidak tersedia, jalur render dinonaktifkan dan hanya fetch statis yang dipakai, NFR-SEC-16); pengaturan crawl di web dan pembatasan akses data agar collector tidak dapat membaca rahasia | AC-02 |
 | M3 — Extraction | Sanitasi teks, hash, adapter dua jenis endpoint LLM, bagian LLM di Pengaturan (profil, Tes koneksi), ekstraksi AI (termasuk bidang dan wilayah), state pipeline, batas harian, antrean; pengukuran biaya ekstraksi (atau token) | AC-06 |
 | M4 — Matching dan scoring | Prefilter, skor requirement-driven, cap peran, gerbang, confidence, bagian Penilaian lanjutan, daftar/detail/filter, re-analysis; pengukuran biaya analisis (atau token) | AC-03, AC-04 |
@@ -725,6 +729,8 @@ Rancangan tabel, enumerasi, dan transaksi ada di **SDD §4**. Persyaratan yang h
 | Lowongan tidak hilang dan notifikasi tidak ganda saat proses berhenti di tengah pekerjaan | FR-NOTIF-14, NFR-OPS-03, NFR-OPS-09 |
 | Backup terenkripsi dan dapat dipulihkan | NFR-OPS-08 |
 | Daftar acuan berversi | FR-SETTINGS-10 |
+| Data pendaftaran `/setup` tertunda tidak menulis tabel `users` dan tidak menambah kolom state; hanya berada di sesi server sampai TOTP valid | FR-AUTH-10, FR-AUTH-12, FR-AUTH-13 |
+| Impor YAML daftar acuan divalidasi ketat (satu item salah menolak seluruh berkas) dan hanya menulis ke draf sampai Terapkan | FR-SETTINGS-11 |
 
 ### 4.2 Persyaratan hukum dan regulasi
 
@@ -755,7 +761,7 @@ Analisis kegagalan **fungsional** produk. Ancaman keamanan (peretasan, SSRF, inj
 | F6 | Prompt injection mengubah skor atau gerbang | Hasil menyesatkan | 8 | 3 | 4 | 96 | Skor dan gerbang dihitung backend (FR-AI-01, 14); uji injeksi 20 kasus × 3 run dan canary (FR-AI-22) |
 | F7 | Model/prompt diganti tanpa validasi ulang | Kualitas turun tanpa disadari | 7 | 3 | 4 | 84 | Versi model terdefinisi (FR-LLM-10); notifikasi mati otomatis sampai lulus (FR-LLM-11, FR-AI-24); runtime monitor (FR-AI-27); penilaian lanjutan terikat release gate (FR-SETTINGS-14) |
 | F8 | Profil basi atau tidak lengkap menghasilkan skor menyesatkan | Rekomendasi tidak sesuai | 6 | 4 | 3 | 72 | Jeda analisis dan badge (FR-PROFILE-07); re-analysis saat field inti berubah (FR-PROFILE-03); skor profil lama tidak dinotifikasi (FR-NOTIF-12) |
-| F14 | Akun web diambil alih lalu rahasia atau tujuan koneksi diganti | Kunci dan isi lowongan terkirim ke pihak lain; pengaturan dirusak | 9 | 2 | 4 | 72 | Rate limit dan password kuat (FR-AUTH-08, 09); TOTP wajib sejak `/setup` dengan kode pemulihan sekali pakai, anti-replay, dan pembatas percobaan yang sama (FR-AUTH-13); rahasia write-only, konfirmasi password dan input ulang saat tujuan diganti, penolakan alamat internal (FR-SETTINGS-13, NFR-SEC-18); identitas IP klien hanya dari proxy internal (SDD §6.3, §7.4) |
+| F14 | Akun web diambil alih lalu rahasia atau tujuan koneksi diganti | Kunci dan isi lowongan terkirim ke pihak lain; pengaturan dirusak | 9 | 2 | 4 | 72 | Rate limit (per IP, per akun, dan tahap TOTP per akun) dan password kuat (FR-AUTH-08, 09); TOTP wajib sejak `/setup` dengan kode pemulihan sekali pakai dan anti-replay (FR-AUTH-13); rahasia write-only, konfirmasi password dan input ulang saat tujuan diganti, penolakan alamat internal (FR-SETTINGS-13, NFR-SEC-18); identitas IP klien hanya dari proxy internal (SDD §6.3, §7.4) |
 | F9 | Notifikasi ganda atau terlewat | Gangguan atau peluang hilang | 5 | 3 | 4 | 60 | Pengiriman transaksional dan sekali kirim (FR-NOTIF-14); jendela kandidat 3×24 jam waktu efektif (FR-NOTIF-08); kunci dedupe satu kali per jenis per hari WIB (FR-NOTIF-15); status notifikasi lowongan turunan termasuk jeda kanal (FR-SETTINGS-08); banner kanal dijeda menyebut kandidat dapat kedaluwarsa (FR-NOTIF-14) |
 | F10 | Penyedia LLM gangguan atau menolak kunci | Analisis tertunda atau berhenti | 6 | 5 | 2 | 60 | Retry dan circuit breaker (FR-AI-26); berhenti tanpa retry pada 401/402/403 dan alert (FR-LLM-14) |
 | F11 | Kehilangan data (disk/VPS rusak) | Profil dan riwayat hilang | 9 | 2 | 3 | 54 | Backup harian terenkripsi dan restore test (NFR-OPS-08) |
@@ -808,6 +814,8 @@ Istilah desain (inti penilaian, outbox) ada di SDD §1.5.
 | Profil LLM | Satu set pengaturan koneksi dan model LLM bernama, bebas dipakai di slot mana pun (FR-LLM-02) |
 | Pasangan profil | Profil slot `extraction` ditambah profil slot `analysis`; unit yang dievaluasi dan dicatat lulus (FR-LLM-11) |
 | Kode setup | Kode sekali pakai di log untuk membuat akun pertama atau memulihkan akses (FR-AUTH-10, 12) |
+| Data tertunda `/setup` | Username, hash password, rahasia TOTP terenkripsi, dan hash kode pemulihan yang disimpan hanya di sesi server setelah `POST /setup` sebelum `POST /setup/totp` valid; tidak menulis `users` dan tidak menambah kolom state (FR-AUTH-10, 12) |
+| Pembatas tahap TOTP | Pembatas per akun, lintas IP: maksimal 10 kode TOTP atau kode pemulihan salah dalam jendela tetap 60 menit; setelah itu tahap TOTP ditolak 429 sampai jendela berakhir (FR-AUTH-09, FR-AUTH-13) |
 | TOTP | Kode verifikasi dua faktor berbasis waktu (RFC 6238) dari aplikasi autentikator; wajib didaftarkan sejak `/setup` (FR-AUTH-13) |
 | Kode pemulihan | Salah satu dari 10 kode sekali pakai pengganti TOTP saat perangkat autentikator tidak tersedia; hanya hash argon2id tersimpan dan hangus setelah dipakai (FR-AUTH-13) |
 | Data terstruktur JSON-LD | Data `JobPosting` schema.org di halaman detail yang dibaca sebelum ekstraksi AI; menang untuk deadline, `published_at`, lokasi, judul, dan perusahaan, dan diperlakukan sebagai input tidak tepercaya (FR-COLLECT-21) |
@@ -864,7 +872,14 @@ Skenario: Header IP palsu tidak melewati rate limit
 Skenario: Login lengkap mereset hitungan
   Diberikan percobaan gagal belum mencapai batas
   Ketika login lengkap (password dan TOTP atau kode pemulihan lolos)
-  Maka hitungan dan jendela pembatas IP serta akun direset
+  Maka hitungan dan jendela ketiga pembatas (IP, akun, dan tahap TOTP) direset
+
+Skenario: Batas tahap TOTP lintas IP
+  Diberikan 10 kode TOTP atau kode pemulihan salah untuk akun yang sama dalam jendela tetap 60 menit sejak kegagalan pertama, dari IP mana pun
+  Ketika tahap TOTP dicoba lagi dari IP lain, termasuk dengan kode yang benar
+  Maka tahap TOTP ditolak (429) sampai jendela 60 menit berakhir
+  Dan kegagalan selama jendela tidak memperpanjang jendela
+  Dan pembatas per IP serta per akun tetap berlaku
 
 Skenario: Batas akun 20 kegagalan
   Diberikan 20 kegagalan sampai ke POST /login dalam 60 menit sejak kegagalan pertama, termasuk username salah
@@ -885,21 +900,42 @@ Skenario: Redirect tidak aman
   Ketika login dengan parameter next berupa URL absolut
   Maka redirect diabaikan dan pemilik diarahkan ke halaman daftar
 
+Skenario: Data /setup tertunda di sesi
+  Diberikan aplikasi baru tanpa akun dengan kode setup aktif
+  Ketika pemilik mengirim POST /setup dengan kode setup, username, dan password
+  Maka data tertunda (username, hash password, rahasia TOTP terenkripsi, dan hash 10 kode pemulihan) hanya disimpan di sesi server
+  Dan belum ada baris users yang ditulis
+  Dan rahasia TOTP serta 10 kode pemulihan ditampilkan sekali
+  Dan GET /setup tidak pernah menampilkan rahasia TOTP atau kode pemulihan lagi
+
 Skenario: Akun pertama
-  Diberikan aplikasi baru tanpa akun dan pemilik membuka layar pembuatan akun dengan kode setup dari log
-  Ketika pemilik menetapkan username, password, dan kode TOTP yang valid dari rahasia TOTP yang ditampilkan
-  Maka akun aktif dan kode setup hangus
-  Dan 10 kode pemulihan ditampilkan sekali
+  Diberikan data /setup tertunda di sesi server dengan rahasia TOTP yang ditampilkan
+  Ketika pemilik mengirim POST /setup/totp dengan kode TOTP yang valid
+  Maka satu transaksi menulis akun, 10 hash kode pemulihan, dan menghanguskan kode setup
+  Dan data tertunda dihapus dari sesi
+  Dan akun aktif serta dapat login
 
 Skenario: Akun pertama belum aktif bila TOTP belum valid
-  Diberikan aplikasi baru tanpa akun dan pemilik membuka layar pembuatan akun dengan kode setup dari log
-  Ketika pemilik mengisi username, password, dan kode TOTP yang salah
-  Maka akun belum aktif dan kode setup belum hangus
+  Diberikan data /setup tertunda di sesi server
+  Ketika pemilik mengisi kode TOTP yang salah
+  Maka akun belum aktif, kode setup belum hangus, dan belum ada baris users yang ditulis
+  Dan data tertunda tetap di sesi sampai kode setup diganti atau dipakai
+
+Skenario: Tahap /setup dibatasi lajunya
+  Diberikan permintaan ke /setup atau /setup/totp
+  Ketika gagal 5 kali dari satu IP dalam 15 menit
+  Maka percobaan berikutnya dari IP itu ditolak (429), termasuk dengan kode setup atau TOTP benar, sampai jendela berakhir
+  Dan POST /setup/totp tanpa sesi tertunda yang sah ditolak
+
+Skenario: Sesi /setup ditolak bila kode setup diganti atau dipakai
+  Diberikan sesi dengan data /setup tertunda
+  Ketika kode setup diganti atau sudah dipakai
+  Maka data tertunda dibatalkan dan POST /setup/totp ditolak
 
 Skenario: Start ulang sebelum akun dibuat
   Diberikan aplikasi belum punya baris users dan container web sudah menerbitkan kode setup
   Ketika container web di-start ulang sebelum akun dibuat
-  Maka kode lama tidak berlaku dan kode baru terbit
+  Maka kode lama tidak berlaku, kode baru terbit, dan data /setup tertunda dari kode lama dibatalkan
 
 Skenario: Container lain tidak menerbitkan kode setup
   Diberikan aplikasi belum punya baris users
@@ -913,9 +949,9 @@ Skenario: Pemulihan tidak diganti start ulang web
 
 Skenario: Pemulihan akses
   Ketika pemilik menjalankan user:reset di server
-  Maka kode setup baru terbit dan semua sesi lama tidak dapat dipakai lagi
-  Dan rahasia TOTP serta kode pemulihan lama dihapus
-  Dan password lama tidak berlaku lagi sampai kode setup dipakai untuk menetapkan username, password, dan TOTP baru
+  Maka kode setup baru terbit, semua sesi lama tidak dapat dipakai lagi, dan pembatas tahap TOTP direset
+  Dan rahasia TOTP serta kode pemulihan lama dihapus dan login_enabled tetap salah
+  Dan password lama tidak berlaku lagi sampai POST /setup/totp dengan kode TOTP valid menulis/memperbarui akun dalam satu transaksi
 ```
 
 **AC-02 — Tambah sumber → Tes → Aktif** (FR-SOURCE-04–08, FR-COLLECT-13/14, NFR-SEC-15)
@@ -1074,6 +1110,23 @@ Skenario: Daftar acuan dengan pratinjau
   Ketika pemilik mengubah daftar acuan dan menekan Terapkan
   Maka pratinjau menampilkan jumlah lowongan yang diekstrak ulang dan perkiraan biaya
   Dan notifikasi lowongan tidak mati
+
+Skenario: Impor YAML daftar acuan
+  Diberikan berkas YAML valid berisi satu list_kind dengan version 1 dan items sesuai skema
+  Ketika pemilik mengimpor berkas
+  Maka isi berkas ditulis ke draf dan belum berlaku
+  Dan versi aktif baru berubah setelah pemilik menekan Terapkan
+
+Skenario: Impor YAML ditolak seluruhnya bila satu item salah
+  Diberikan berkas YAML dengan satu item tidak valid (mis. code kosong atau match_mode salah)
+  Ketika pemilik mengimpor berkas
+  Maka seluruh berkas ditolak dengan pesan yang menyebut baris/item dan field yang salah
+  Dan draf tidak berubah
+
+Skenario: Impor YAML tidak aman atau terlalu besar
+  Diberikan berkas lebih dari 256 KB, memuat tag YAML yang dapat mengeksekusi kode, dokumen ganda, atau anchor/alias ekspansif
+  Ketika pemilik mengimpor berkas
+  Maka berkas ditolak tanpa parsing yang mengeksekusi kode dan draf tidak berubah
 
 Skenario: Aturan penilaian terikat gate
   Ketika pemilik mengubah bobot di bagian Penilaian lanjutan
