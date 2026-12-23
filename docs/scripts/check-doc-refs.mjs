@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 const files = process.argv.slice(2);
-if (files.length === 0) files.push('srs.md', 'sdd.md');
+if (files.length === 0) files.push('docs/srs.md', 'docs/sdd.md');
 
 const docs = files.map((file) => ({ file, lines: fs.readFileSync(file, 'utf8').split(/\r?\n/) }));
 const definitions = new Set();
