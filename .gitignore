@@ -12,6 +12,7 @@
 .env
 .env.backup
 .env.production
+/caddy-root.crt
 .phpactor.json
 .phpunit.result.cache
 Homestead.json
