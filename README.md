@@ -55,8 +55,8 @@ Requirement dan desain lengkap ada di `docs/srs.md` (v2.0) dan `docs/sdd.md`
     docker compose up -d
     ```
 
-    Caddy menunggu `web` sehat lewat `/health`, jadi tunggu sampai semua
-    container berstatus sehat (`docker compose ps`).
+    Perintah ini menunggu `db` dan `web` sehat (lewat `/health`) sebelum
+    menjalankan Caddy. Cek status container dengan `docker compose ps`.
 
 5. Trust root CA Caddy dev (lihat bagian berikut), lalu buka
    `https://localhost` di browser. Halaman login ada di `https://localhost/login`.
