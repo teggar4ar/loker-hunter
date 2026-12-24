@@ -3,6 +3,7 @@
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
+use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
@@ -32,6 +33,46 @@ test('two factor challenge can be rendered', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('auth/two-factor-challenge'),
         );
+});
+
+test('valid two factor code logs in', function () {
+    $secret = 'JBSWY3DPEHPK3PXP';
+    $user = User::factory()->create();
+    $user->forceFill([
+        'two_factor_secret' => encrypt($secret),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
+
+    $code = app(Google2FA::class)->getCurrentOtp($secret);
+
+    $this->withSession(['login.id' => $user->id])
+        ->post(route('two-factor.login.store'), ['code' => $code])
+        ->assertRedirect(route('dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('valid recovery code logs in and replaces the used code', function () {
+    $user = User::factory()->create();
+    $user->forceFill([
+        'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => encrypt(
+            json_encode(['recovery-code-1', 'recovery-code-2']),
+        ),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
+
+    $this->withSession(['login.id' => $user->id])
+        ->post(route('two-factor.login.store'), [
+            'recovery_code' => 'recovery-code-1',
+        ])
+        ->assertRedirect(route('dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($user);
+    $codes = $user->refresh()->recoveryCodes();
+    expect($codes)->not->toContain('recovery-code-1');
+    expect($codes)->toHaveCount(2);
 });
 
 test('invalid two factor code and recovery code return the same error', function () {

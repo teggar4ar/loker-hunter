@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use PragmaRX\Google2FA\Google2FA;
@@ -87,6 +89,36 @@ test('password can be updated and current session is invalidated', function () {
     expect($user->two_factor_secret)->not->toBeNull();
     expect($user->two_factor_recovery_codes)->not->toBeNull();
     expect($user->two_factor_confirmed_at)->not->toBeNull();
+    $this->assertGuest();
+});
+
+test('password update deletes all database sessions for user', function () {
+    config(['session.driver' => 'database']);
+
+    $user = User::factory()->create();
+    $otherSessionId = Str::random(40);
+
+    DB::table('sessions')->insert([
+        'id' => $otherSessionId,
+        'user_id' => $user->id,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'other-device',
+        'payload' => base64_encode(''),
+        'last_activity' => time(),
+    ]);
+
+    $response = $this
+        ->actingAs($user)
+        ->from(route('security.edit'))
+        ->put(route('user-password.update'), [
+            'current_password' => 'password',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ]);
+
+    $response->assertRedirect(route('login'));
+    $this->assertDatabaseMissing('sessions', ['id' => $otherSessionId]);
+    $this->assertDatabaseMissing('sessions', ['user_id' => $user->id]);
     $this->assertGuest();
 });
 

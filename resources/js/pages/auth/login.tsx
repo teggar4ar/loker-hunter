@@ -1,11 +1,4 @@
-import {
-    Alert,
-    Button,
-    Checkbox,
-    FormControlLabel,
-    Stack,
-    TextField,
-} from '@mui/material';
+import { Alert, Button, Stack, TextField } from '@mui/material';
 import { Form, Head } from '@inertiajs/react';
 import { route } from 'ziggy-js';
 import PasswordInput from '@/components/password-input';
@@ -54,11 +47,6 @@ export default function Login({ status }: Props) {
                             placeholder="Password"
                             error={Boolean(errors.password)}
                             helperText={errors.password}
-                        />
-
-                        <FormControlLabel
-                            control={<Checkbox id="remember" name="remember" />}
-                            label="Remember me"
                         />
 
                         <Button
