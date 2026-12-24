@@ -15,7 +15,7 @@ export default defineConfig({
     server: {
         origin: 'http://localhost:5173',
         cors: {
-            origin: [/^https?:\/\/localhost(:\d+)?$/],
+            origin: [/^https:\/\/localhost(:\d+)?$/],
         },
         watch: {
             ignored: [

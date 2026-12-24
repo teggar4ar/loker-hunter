@@ -25,18 +25,20 @@ di volume `caddy_data` dan perlu di-trust sekali di host.
     ```
 
 4. Trust root CA di Windows (CurrentUser Root, tanpa admin). Jalankan di
-   PowerShell dari folder repo:
+   PowerShell dengan path UNC repo WSL (ganti `<user>`):
 
     ```powershell
-    certutil -user -addstore Root caddy-root.crt
+    certutil -user -addstore Root \\wsl.localhost\Ubuntu\home\<user>\loker-hunter\caddy-root.crt
     ```
 
 5. Verifikasi dari WSL dan browser Windows:
 
     ```bash
     curl -I https://localhost
+    curl -sS -D - -o /dev/null https://localhost/login | grep -i set-cookie
     ```
 
+    Keluaran `set-cookie` sesi harus memuat `secure; httponly; samesite=lax`.
     Buka `https://localhost` di browser tanpa peringatan sertifikat. Chrome dan
     Edge memakai trust store Windows; Firefox memakai trust store sendiri bila
     tidak dikonfigurasi memakai Windows.
