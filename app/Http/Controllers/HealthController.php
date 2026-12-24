@@ -17,8 +17,9 @@ class HealthController extends Controller
                 ->header('Content-Type', 'text/plain');
         }
 
-        return response('ok', 200)
-            ->header('Content-Type', 'text/plain')
-            ->header('Status', '200 OK');
+        return response('ok', 200, [
+            'Content-Type' => 'text/plain',
+            'Status' => '200 OK',
+        ]);
     }
 }
