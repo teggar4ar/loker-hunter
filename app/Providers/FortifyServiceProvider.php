@@ -3,12 +3,14 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\UpdateUserPassword;
+use App\Http\Responses\FailedTwoFactorLoginResponse as AppFailedTwoFactorLoginResponse;
 use App\Http\Responses\PasswordUpdateResponse as AppPasswordUpdateResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\PasswordUpdateResponse;
 use Laravel\Fortify\Fortify;
 
@@ -20,6 +22,7 @@ class FortifyServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(PasswordUpdateResponse::class, AppPasswordUpdateResponse::class);
+        $this->app->singleton(FailedTwoFactorLoginResponse::class, AppFailedTwoFactorLoginResponse::class);
     }
 
     /**

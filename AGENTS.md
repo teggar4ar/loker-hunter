@@ -6,23 +6,23 @@
 - `docs/sdd.md` — **how** it is designed (SDD v0.11, decisions E1–E60).
 - `docs/CHANGELOG.md` — history of doc/design changes (D.1–D.12); not binding.
 - All docs are written in Indonesian.
-- Laravel 13 + Inertia/React/TS/Vite + Fortify starter-kit scaffold exists in working tree (untracked), not the SDD implementation. Only starter-kit auth/settings/dashboard exists; no collector/pipeline/notifier/core app. Scaffold uses shadcn/Tailwind + Wayfinder, while SDD specifies MUI + `ziggy-js`; do not treat scaffold choices as design decisions.
+- Laravel 13 + Inertia/React/TS/Vite + Fortify scaffold exists (Fase 1: MUI + `ziggy-js`, Tailwind/Wayfinder removed), not the SDD implementation. Only auth/security/dashboard exists; no collector/pipeline/notifier/core app.
 
 ## Commands
 
 - Backend gate: `composer test` — `config:clear` → Pint `--test` → PHPStan → Pest. PHPStan level 7 covers `app/`, `bootstrap/app.php`, `config/`, `database/`, `routes/`.
 - Full gate: `composer ci:check` — frontend check + TS types + `composer test`.
 - Focused Pest: `php artisan test tests/Feature/DashboardTest.php` or `php artisan test --filter=<name>`.
-- Frontend: `npm run check` (`vp` lint/format check), `npm run check:fix`, `npm run types:check` (`tsc --noEmit`); build with `npm run build`.
+- Frontend: `pnpm check` (`vp` lint/format check), `pnpm check:fix`, `pnpm types:check` (`tsc --noEmit`); build with `pnpm build`.
 - Pest Feature tests auto-use `RefreshDatabase`; `phpunit.xml` sets sqlite `:memory:`, array cache/session, sync queue, array mail.
 
 ## Quirks
 
-- `resources/js/actions/**`, `resources/js/routes/**`, `resources/js/wayfinder/**` are Wayfinder-generated and gitignored; never edit by hand.
-- `resources/js/components/ui/*` (shadcn) is excluded from frontend lint/format.
+- Frontend uses Material UI and `ziggy-js`; Wayfinder, Tailwind, and shadcn components were removed.
+- Fortify enabled features: `twoFactorAuthentication` (confirm + confirmPassword) and `updatePasswords`; login uses email. Only login, confirm-password, two-factor-challenge, dashboard, welcome, and security settings pages exist.
 - Frontend toolchain is `vite-plus` (`vp` in `vite.config.ts`), not plain Vite; lint denies warnings and is type-aware.
 - Formatting: Pint preset `laravel`; frontend 4 spaces, single quotes, semicolons, print width 80. TS is strict.
-- `boost.json` enables Laravel Boost skills (Fortify, Wayfinder, Inertia/React, Tailwind, testing).
+- `boost.json` enables Laravel Boost local tools/skills.
 
 ## Editing requirements
 
@@ -83,7 +83,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Frontend Bundling
 
-- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
+- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `pnpm run build` or ask the user to run `pnpm run dev` or `composer run dev`.
 
 ## Documentation Files
 

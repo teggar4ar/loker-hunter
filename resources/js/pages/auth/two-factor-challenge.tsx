@@ -2,7 +2,7 @@ import { Button, Stack, TextField, Typography } from '@mui/material';
 import { Form, Head, setLayoutProps } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
-import { OTP_MAX_LENGTH } from '@/hooks/use-two-factor-auth';
+import { OTP_MAX_LENGTH, sanitizeOtp } from '@/hooks/use-two-factor-auth';
 
 export default function TwoFactorChallenge() {
     const [showRecoveryInput, setShowRecoveryInput] = useState<boolean>(false);
@@ -61,8 +61,10 @@ export default function TwoFactorChallenge() {
                                 placeholder="Enter recovery code"
                                 autoFocus
                                 required
-                                error={Boolean(errors.recovery_code)}
-                                helperText={errors.recovery_code}
+                                error={Boolean(
+                                    errors.code ?? errors.recovery_code,
+                                )}
+                                helperText={errors.code ?? errors.recovery_code}
                             />
                         ) : (
                             <TextField
@@ -71,16 +73,7 @@ export default function TwoFactorChallenge() {
                                 placeholder="000000"
                                 value={code}
                                 onChange={(event) =>
-                                    setCode(
-                                        Array.from(
-                                            event.target.value.replace(
-                                                /\D/g,
-                                                '',
-                                            ),
-                                        )
-                                            .slice(0, OTP_MAX_LENGTH)
-                                            .join(''),
-                                    )
+                                    setCode(sanitizeOtp(event.target.value))
                                 }
                                 disabled={processing}
                                 autoFocus

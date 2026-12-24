@@ -36,27 +36,23 @@ export default function TwoFactorRecoveryCodes({
     const canRegenerateCodes = recoveryCodesList.length > 0 && codesAreVisible;
 
     const toggleCodesVisibility = useCallback(async () => {
-        if (!codesAreVisible && !recoveryCodesList.length) {
+        const nextVisible = !codesAreVisible;
+
+        if (nextVisible && !recoveryCodesList.length) {
             await fetchRecoveryCodes();
         }
 
-        setCodesAreVisible(!codesAreVisible);
-
-        if (!codesAreVisible) {
-            setTimeout(() => {
-                codesSectionRef.current?.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'nearest',
-                });
-            });
-        }
+        setCodesAreVisible(nextVisible);
     }, [codesAreVisible, recoveryCodesList.length, fetchRecoveryCodes]);
 
     useEffect(() => {
-        if (!recoveryCodesList.length) {
-            void fetchRecoveryCodes();
+        if (codesAreVisible) {
+            codesSectionRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            });
         }
-    }, [recoveryCodesList.length, fetchRecoveryCodes]);
+    }, [codesAreVisible]);
 
     return (
         <Card variant="outlined">

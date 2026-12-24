@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
 import AlertError from '@/components/alert-error';
 import { useClipboard } from '@/hooks/use-clipboard';
-import { OTP_MAX_LENGTH } from '@/hooks/use-two-factor-auth';
+import { OTP_MAX_LENGTH, sanitizeOtp } from '@/hooks/use-two-factor-auth';
 
 function TwoFactorSetupStep({
     qrCodeSvg,
@@ -151,13 +151,7 @@ function TwoFactorVerificationStep({
                             label="Authentication code"
                             value={code}
                             onChange={(event) =>
-                                setCode(
-                                    Array.from(
-                                        event.target.value.replace(/\D/g, ''),
-                                    )
-                                        .slice(0, OTP_MAX_LENGTH)
-                                        .join(''),
-                                )
+                                setCode(sanitizeOtp(event.target.value))
                             }
                             disabled={processing}
                             autoFocus

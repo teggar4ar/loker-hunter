@@ -8,16 +8,16 @@ export type UseTwoFactorAuthReturn = {
     recoveryCodesList: string[];
     hasSetupData: boolean;
     errors: string[];
-    clearErrors: () => void;
     clearSetupData: () => void;
     clearTwoFactorAuthData: () => void;
-    fetchQrCode: () => Promise<void>;
-    fetchSetupKey: () => Promise<void>;
     fetchSetupData: () => Promise<void>;
     fetchRecoveryCodes: () => Promise<void>;
 };
 
 export const OTP_MAX_LENGTH = 6;
+
+export const sanitizeOtp = (value: string): string =>
+    value.replace(/\D/g, '').slice(0, OTP_MAX_LENGTH);
 
 export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
     const { get } = useHttp();
@@ -28,10 +28,6 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
     const [errors, setErrors] = useState<string[]>([]);
 
     const hasSetupData = qrCodeSvg !== null && manualSetupKey !== null;
-
-    const clearErrors = useCallback((): void => {
-        setErrors([]);
-    }, []);
 
     const clearSetupData = useCallback((): void => {
         setManualSetupKey(null);
@@ -93,13 +89,8 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
     }, [get]);
 
     const fetchSetupData = useCallback(async (): Promise<void> => {
-        try {
-            setErrors([]);
-            await Promise.all([fetchQrCode(), fetchSetupKey()]);
-        } catch {
-            setQrCodeSvg(null);
-            setManualSetupKey(null);
-        }
+        setErrors([]);
+        await Promise.all([fetchQrCode(), fetchSetupKey()]);
     }, [fetchQrCode, fetchSetupKey]);
 
     return {
@@ -108,11 +99,8 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
         recoveryCodesList,
         hasSetupData,
         errors,
-        clearErrors,
         clearSetupData,
         clearTwoFactorAuthData,
-        fetchQrCode,
-        fetchSetupKey,
         fetchSetupData,
         fetchRecoveryCodes,
     };

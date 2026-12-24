@@ -4,6 +4,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
+use PragmaRX\Google2FA\Google2FA;
 
 test('security page is displayed', function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
@@ -45,8 +46,6 @@ test('security page requires password confirmation when enabled', function () {
 });
 
 test('security page renders without two factor when feature is disabled', function () {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
-
     config(['fortify.features' => []]);
 
     $user = User::factory()->create();
@@ -65,7 +64,7 @@ test('security page renders without two factor when feature is disabled', functi
         );
 });
 
-test('password can be updated and all sessions are invalidated', function () {
+test('password can be updated and current session is invalidated', function () {
     $user = User::factory()->withTwoFactor()->create();
 
     $response = $this
@@ -142,6 +141,80 @@ test('new password must be confirmed', function () {
     $response
         ->assertSessionHasErrors('password')
         ->assertRedirect(route('security.edit'));
+});
+
+test('two factor setup endpoints return setup data', function () {
+    $user = User::factory()->withTwoFactor()->create();
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('two-factor.qr-code'))
+        ->assertOk()
+        ->assertJsonStructure(['svg', 'url']);
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('two-factor.secret-key'))
+        ->assertOk()
+        ->assertJsonPath('secretKey', 'secret');
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('two-factor.recovery-codes'))
+        ->assertOk()
+        ->assertJson(['recovery-code-1']);
+});
+
+test('two factor authentication can be enabled pending confirmation', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->from(route('security.edit'))
+        ->post(route('two-factor.enable'))
+        ->assertRedirect(route('security.edit'));
+
+    $user->refresh();
+
+    expect($user->two_factor_secret)->not->toBeNull();
+    expect($user->two_factor_recovery_codes)->not->toBeNull();
+    expect($user->two_factor_confirmed_at)->toBeNull();
+});
+
+test('two factor authentication confirmation rejects invalid code', function () {
+    $user = User::factory()->create();
+    $user->forceFill([
+        'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+    ])->save();
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->from(route('security.edit'))
+        ->post(route('two-factor.confirm'), ['code' => '000000'])
+        ->assertSessionHasErrors('code', null, 'confirmTwoFactorAuthentication');
+
+    expect($user->refresh()->two_factor_confirmed_at)->toBeNull();
+});
+
+test('two factor authentication confirmation accepts valid code', function () {
+    $user = User::factory()->create();
+    $secret = 'JBSWY3DPEHPK3PXP';
+    $user->forceFill([
+        'two_factor_secret' => encrypt($secret),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+    ])->save();
+
+    $code = app(Google2FA::class)->getCurrentOtp($secret);
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->from(route('security.edit'))
+        ->post(route('two-factor.confirm'), ['code' => $code])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('security.edit'));
+
+    expect($user->refresh()->two_factor_confirmed_at)->not->toBeNull();
 });
 
 test('disabling two factor authentication is closed', function () {
