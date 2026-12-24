@@ -3,6 +3,7 @@
 .pnpm-store
 bootstrap/ssr
 composer.lock
+core.*
 docs
 node_modules
 pnpm-lock.yaml
