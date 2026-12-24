@@ -12,7 +12,9 @@ class HealthController extends Controller
     {
         try {
             DB::select('select 1');
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            report($e);
+
             return response('gagal', 503)
                 ->header('Content-Type', 'text/plain');
         }
