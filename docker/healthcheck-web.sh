@@ -12,4 +12,4 @@ out=$(
 printf '%s\n' "$out" | tr -d '\r' | grep -q '^Status: 200' || exit 1
 
 body=$(printf '%s\n' "$out" | tr -d '\r' | sed '1,/^$/d')
-printf '%s\n' "$body" | grep -qx 'ok' || exit 1
+[ "$body" = "ok" ] || exit 1
