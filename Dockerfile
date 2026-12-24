@@ -4,8 +4,6 @@ FROM php:8.5.14-fpm-trixie AS base
 
 WORKDIR /app
 
-ENV COMPOSER_ALLOW_SUPERUSER=1
-
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update \
@@ -26,43 +24,53 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && groupadd --gid 1000 app \
     && useradd --uid 1000 --gid app --create-home --shell /usr/sbin/nologin app \
     && sed -i 's/^user = www-data/;user = www-data/; s/^group = www-data/;group = www-data/' /usr/local/etc/php-fpm.d/www.conf \
+    && echo 'memory_limit = 512M' > /usr/local/etc/php/conf.d/app.ini \
     && chown app:app /app
 
-RUN echo 'memory_limit = 512M' > /usr/local/etc/php/conf.d/app.ini
-
-COPY --chmod=755 docker/healthcheck-web.sh /usr/local/bin/healthcheck-web.sh
+COPY --link --chmod=755 docker/healthcheck-web.sh /usr/local/bin/healthcheck-web.sh
 
 FROM base AS dev
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-COPY --from=node:26.15.1-trixie-slim /usr/local/bin/node /usr/local/bin/node
-COPY --from=node:26.15.1-trixie-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --link --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --link --from=node:26.15.1-trixie-slim /usr/local/bin/node /usr/local/bin/node
+COPY --link --from=node:26.15.1-trixie-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
 
-RUN apt-get update \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    --mount=type=cache,target=/root/.npm \
+    apt-get update \
     && apt-get install -y --no-install-recommends git unzip \
-    && rm -rf /var/lib/apt/lists/* \
     && ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && npm install --global pnpm@11.22.0
 
-COPY --chown=app:app . .
+COPY --link --chown=1000:1000 composer.json composer.lock ./
 
 USER app
 
-RUN composer install --no-interaction --prefer-dist --optimize-autoloader
+RUN --mount=type=cache,target=/tmp/composer-cache,uid=1000,gid=1000 \
+    COMPOSER_CACHE_DIR=/tmp/composer-cache composer install --no-interaction --prefer-dist --no-scripts --no-autoloader
+
+COPY --link --chown=1000:1000 . .
+
+RUN composer dump-autoload --optimize
 
 FROM base AS prod
 
 ENV APP_ENV=production
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-COPY --chown=app:app . .
-
-RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader \
-    && rm /usr/bin/composer \
-    && chown -R app:app /app
+COPY --link --chown=1000:1000 composer.json composer.lock ./
 
 USER app
+
+RUN --mount=type=cache,target=/tmp/composer-cache,uid=1000,gid=1000 \
+    --mount=type=bind,from=composer:2,source=/usr/bin/composer,target=/tmp/composer \
+    COMPOSER_CACHE_DIR=/tmp/composer-cache /tmp/composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader
+
+COPY --link --chown=1000:1000 . .
+
+RUN --mount=type=bind,from=composer:2,source=/usr/bin/composer,target=/tmp/composer \
+    /tmp/composer dump-autoload --no-dev --optimize
 
 EXPOSE 9000
 
