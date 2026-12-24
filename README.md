@@ -125,6 +125,7 @@ Jalankan script dari root repo lewat container `web`:
 | `docker compose run --rm --no-deps -T web composer lint`     | Cek format PHP (Pint)                                              |
 | `docker compose run --rm --no-deps -T web composer fix`      | Rapikan format PHP                                                 |
 | `docker compose run --rm --no-deps -T web composer dev`      | Jalankan server dev, queue, log, dan Vite                          |
+| `docker compose run --rm --no-deps -T web pnpm dev`          | Jalankan dev server Vite (`vp dev`, biasanya lewat service `vite`) |
 | `docker compose run --rm --no-deps -T web pnpm lint`         | Cek ESLint + Prettier                                              |
 | `docker compose run --rm --no-deps -T web pnpm fix`          | Rapikan ESLint + Prettier                                          |
 | `docker compose run --rm --no-deps -T web pnpm typecheck`    | Cek tipe TypeScript (`tsc --noEmit`)                               |
@@ -144,15 +145,25 @@ docker compose run --rm --no-deps -T web php artisan test tests/Feature/HealthTe
 docker compose down
 ```
 
-`docker compose down -v` juga menghapus volume `db_data` dan `caddy_data`
-(database dan root CA Caddy dibuat ulang; trust ulang root CA baru).
+`docker compose down -v` juga menghapus volume `db_data` dan `caddy_data`.
+Setelah itu siapkan ulang database dan stack:
+
+```bash
+docker compose up -d --wait db
+docker compose run --rm --no-deps -T web php artisan migrate --force
+docker compose up -d
+```
+
+Root CA Caddy dibuat ulang, jadi ekspor dan trust ulang `caddy-root.crt` yang
+baru.
 
 ## Troubleshooting
 
 - **Port 80/443 sudah dipakai** — Caddy gagal start bila port host 80 atau 443
   dipakai layanan lain (misalnya Apache di WSL). Cek dengan `ss -ltn`, lalu
-  hentikan layanan yang bentrok atau sesuaikan port di
-  `compose.override.yaml` (jangan mengubah `compose.yaml` produksi).
+  hentikan layanan yang bentrok. Bila perlu memetakan port lain, timpa daftar
+  port Caddy dengan `!override` di `compose.override.yaml` (port Compose
+  digabung, bukan diganti); jangan mengubah `compose.yaml` produksi.
 - **`Unable to locate file in Vite manifest` / aset tidak muncul** — pastikan
   container `vite` berjalan dan `public/hot` ada; alternatifnya jalankan
   `pnpm build` di container `web`.
