@@ -2,7 +2,6 @@
 .github
 .pnpm-store
 bootstrap/ssr
-composer.json
 composer.lock
 docs
 node_modules
@@ -10,5 +9,4 @@ pnpm-lock.yaml
 public
 resources/views
 storage
-tsconfig.json
 vendor

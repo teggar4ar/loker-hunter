@@ -9,10 +9,7 @@
         "test": "vitest run",
         "lint": "eslint . && prettier --check .",
         "fix": "eslint . --fix && prettier --write .",
-        "typecheck": "tsc --noEmit",
-        "check": "eslint . && prettier --check .",
-        "check:fix": "eslint . --fix && prettier --write .",
-        "types:check": "tsc --noEmit"
+        "typecheck": "tsc --noEmit"
     },
     "dependencies": {
         "@emotion/react": "^11.14.0",
