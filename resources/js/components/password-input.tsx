@@ -1,37 +1,60 @@
-import { Eye, EyeOff } from 'lucide-react';
-import type { ComponentProps, Ref } from 'react';
+import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
+import {
+    IconButton,
+    InputAdornment,
+    TextField,
+    type TextFieldProps,
+} from '@mui/material';
+import type { Ref } from 'react';
 import { useState } from 'react';
-import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+
+type Props = Omit<TextFieldProps, 'type' | 'slotProps'> & {
+    inputRef?: Ref<HTMLInputElement>;
+    passwordRules?: string;
+};
 
 export default function PasswordInput({
-    className,
-    ref,
+    inputRef,
+    passwordRules,
     ...props
-}: Omit<ComponentProps<'input'>, 'type'> & { ref?: Ref<HTMLInputElement> }) {
+}: Props) {
     const [showPassword, setShowPassword] = useState(false);
 
     return (
-        <div className="relative">
-            <Input
-                type={showPassword ? 'text' : 'password'}
-                className={cn('pr-10', className)}
-                ref={ref}
-                {...props}
-            />
-            <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute inset-y-0 right-0 flex items-center rounded-r-md px-3 text-muted-foreground hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
-            >
-                {showPassword ? (
-                    <EyeOff className="size-4" />
-                ) : (
-                    <Eye className="size-4" />
-                )}
-            </button>
-        </div>
+        <TextField
+            {...props}
+            inputRef={inputRef}
+            type={showPassword ? 'text' : 'password'}
+            slotProps={{
+                htmlInput: passwordRules
+                    ? { passwordrules: passwordRules }
+                    : undefined,
+                input: {
+                    endAdornment: (
+                        <InputAdornment position="end">
+                            <IconButton
+                                aria-label={
+                                    showPassword
+                                        ? 'Hide password'
+                                        : 'Show password'
+                                }
+                                onClick={() =>
+                                    setShowPassword((previous) => !previous)
+                                }
+                                edge="end"
+                                tabIndex={-1}
+                            >
+                                {showPassword ? (
+                                    <VisibilityOff fontSize="small" />
+                                ) : (
+                                    <Visibility fontSize="small" />
+                                )}
+                            </IconButton>
+                        </InputAdornment>
+                    ),
+                },
+            }}
+        />
     );
 }

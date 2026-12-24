@@ -1,6 +1,6 @@
 import { useHttp } from '@inertiajs/react';
 import { useCallback, useState } from 'react';
-import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
+import { route } from 'ziggy-js';
 
 export type UseTwoFactorAuthReturn = {
     qrCodeSvg: string | null;
@@ -20,7 +20,7 @@ export type UseTwoFactorAuthReturn = {
 export const OTP_MAX_LENGTH = 6;
 
 export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
-    const { submit } = useHttp();
+    const { get } = useHttp();
 
     const [qrCodeSvg, setQrCodeSvg] = useState<string | null>(null);
     const [manualSetupKey, setManualSetupKey] = useState<string | null>(null);
@@ -48,41 +48,49 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
 
     const fetchQrCode = useCallback(async (): Promise<void> => {
         try {
-            const { svg } = (await submit(qrCode())) as {
+            const { svg } = (await get(route('two-factor.qr-code'))) as {
                 svg: string;
                 url: string;
             };
 
             setQrCodeSvg(svg);
         } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch QR code']);
+            setErrors((previous) => [...previous, 'Failed to fetch QR code']);
             setQrCodeSvg(null);
         }
-    }, [submit]);
+    }, [get]);
 
     const fetchSetupKey = useCallback(async (): Promise<void> => {
         try {
-            const { secretKey: key } = (await submit(secretKey())) as {
-                secretKey: string;
-            };
+            const { secretKey } = (await get(
+                route('two-factor.secret-key'),
+            )) as { secretKey: string };
 
-            setManualSetupKey(key);
+            setManualSetupKey(secretKey);
         } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch a setup key']);
+            setErrors((previous) => [
+                ...previous,
+                'Failed to fetch a setup key',
+            ]);
             setManualSetupKey(null);
         }
-    }, [submit]);
+    }, [get]);
 
     const fetchRecoveryCodes = useCallback(async (): Promise<void> => {
         try {
             setErrors([]);
-            const codes = (await submit(recoveryCodes())) as string[];
+            const codes = (await get(
+                route('two-factor.recovery-codes'),
+            )) as string[];
             setRecoveryCodesList(codes);
         } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch recovery codes']);
+            setErrors((previous) => [
+                ...previous,
+                'Failed to fetch recovery codes',
+            ]);
             setRecoveryCodesList([]);
         }
-    }, [submit]);
+    }, [get]);
 
     const fetchSetupData = useCallback(async (): Promise<void> => {
         try {

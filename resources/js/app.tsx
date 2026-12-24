@@ -1,12 +1,61 @@
-import { createInertiaApp } from '@inertiajs/react';
-import { Toaster } from '@/components/ui/sonner';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { initializeTheme } from '@/hooks/use-appearance';
+import { createInertiaApp, router } from '@inertiajs/react';
+import {
+    Alert,
+    CssBaseline,
+    Snackbar,
+    ThemeProvider,
+    createTheme,
+} from '@mui/material';
+import { useEffect, useState } from 'react';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
-import SettingsLayout from '@/layouts/settings/layout';
+import type { FlashToast } from '@/types/ui';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+
+const theme = createTheme({
+    palette: {
+        primary: { main: '#1b1b18' },
+    },
+    shape: { borderRadius: 8 },
+    typography: {
+        fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    },
+});
+
+function FlashToast() {
+    const [toast, setToast] = useState<FlashToast | null>(null);
+
+    useEffect(() => {
+        return router.on('flash', (event) => {
+            const flash = (event as CustomEvent).detail?.flash;
+            const data = flash?.toast as FlashToast | undefined;
+
+            if (data) {
+                setToast(data);
+            }
+        });
+    }, []);
+
+    return (
+        <Snackbar
+            open={toast !== null}
+            autoHideDuration={4000}
+            onClose={() => setToast(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        >
+            {toast ? (
+                <Alert
+                    severity={toast.type}
+                    variant="filled"
+                    onClose={() => setToast(null)}
+                >
+                    {toast.message}
+                </Alert>
+            ) : undefined}
+        </Snackbar>
+    );
+}
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -16,8 +65,6 @@ void createInertiaApp({
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;
-            case name.startsWith('settings/'):
-                return [AppLayout, SettingsLayout];
             default:
                 return AppLayout;
         }
@@ -25,16 +72,14 @@ void createInertiaApp({
     strictMode: true,
     withApp(app) {
         return (
-            <TooltipProvider delayDuration={0}>
+            <ThemeProvider theme={theme}>
+                <CssBaseline />
                 {app}
-                <Toaster />
-            </TooltipProvider>
+                <FlashToast />
+            </ThemeProvider>
         );
     },
     progress: {
-        color: '#4B5563',
+        color: '#1b1b18',
     },
 });
-
-// This will set light / dark mode on load...
-initializeTheme();

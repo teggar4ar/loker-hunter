@@ -1,12 +1,12 @@
+import ShieldOutlined from '@mui/icons-material/ShieldOutlined';
+import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { Form } from '@inertiajs/react';
-import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { route } from 'ziggy-js';
 import Heading from '@/components/heading';
 import TwoFactorRecoveryCodes from '@/components/two-factor-recovery-codes';
 import TwoFactorSetupModal from '@/components/two-factor-setup-modal';
-import { Button } from '@/components/ui/button';
 import { useTwoFactorAuth } from '@/hooks/use-two-factor-auth';
-import { disable, enable } from '@/routes/two-factor';
 
 export type Props = {
     canManageTwoFactor?: boolean;
@@ -45,70 +45,69 @@ export default function ManageTwoFactor(props: Props) {
     }
 
     return (
-        <div className="space-y-6">
-            <Heading
-                variant="small"
-                title="Two-factor authentication"
-                description="Manage your two-factor authentication settings"
-            />
-            {twoFactorEnabled ? (
-                <div className="flex flex-col items-start justify-start space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                        You will be prompted for a secure, random pin during
-                        login, which you can retrieve from the TOTP-supported
-                        application on your phone.
-                    </p>
+        <Box sx={{ mt: 4 }}>
+            <Stack spacing={2}>
+                <Heading
+                    title="Two-factor authentication"
+                    description="Manage your two-factor authentication settings"
+                />
 
-                    <div className="relative inline">
-                        <Form {...disable.form()}>
-                            {({ processing }) => (
-                                <Button
-                                    variant="destructive"
-                                    type="submit"
-                                    disabled={processing}
-                                >
-                                    Disable 2FA
-                                </Button>
-                            )}
-                        </Form>
-                    </div>
+                {twoFactorEnabled ? (
+                    <>
+                        <Alert severity="success">
+                            You will be prompted for a secure, random pin during
+                            login, which you can retrieve from the
+                            TOTP-supported application on your phone.
+                        </Alert>
 
-                    <TwoFactorRecoveryCodes
-                        recoveryCodesList={recoveryCodesList}
-                        fetchRecoveryCodes={fetchRecoveryCodes}
-                        errors={errors}
-                    />
-                </div>
-            ) : (
-                <div className="flex flex-col items-start justify-start space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                        When you enable two-factor authentication, you will be
-                        prompted for a secure pin during login. This pin can be
-                        retrieved from a TOTP-supported application on your
-                        phone.
-                    </p>
+                        <TwoFactorRecoveryCodes
+                            recoveryCodesList={recoveryCodesList}
+                            fetchRecoveryCodes={fetchRecoveryCodes}
+                            errors={errors}
+                        />
+                    </>
+                ) : (
+                    <>
+                        <Typography variant="body2" color="text.secondary">
+                            When you enable two-factor authentication, you will
+                            be prompted for a secure pin during login. This pin
+                            can be retrieved from a TOTP-supported application
+                            on your phone.
+                        </Typography>
 
-                    <div>
                         {hasSetupData ? (
-                            <Button onClick={() => setShowSetupModal(true)}>
-                                <ShieldCheck />
-                                Continue setup
-                            </Button>
+                            <Box>
+                                <Button
+                                    variant="contained"
+                                    startIcon={<ShieldOutlined />}
+                                    onClick={() => setShowSetupModal(true)}
+                                >
+                                    Continue setup
+                                </Button>
+                            </Box>
                         ) : (
                             <Form
-                                {...enable.form()}
+                                action={route('two-factor.enable')}
+                                method="post"
                                 onSuccess={() => setShowSetupModal(true)}
                             >
                                 {({ processing }) => (
-                                    <Button type="submit" disabled={processing}>
-                                        Enable 2FA
-                                    </Button>
+                                    <Box>
+                                        <Button
+                                            type="submit"
+                                            variant="contained"
+                                            startIcon={<ShieldOutlined />}
+                                            disabled={processing}
+                                        >
+                                            Enable 2FA
+                                        </Button>
+                                    </Box>
                                 )}
                             </Form>
                         )}
-                    </div>
-                </div>
-            )}
+                    </>
+                )}
+            </Stack>
 
             <TwoFactorSetupModal
                 isOpen={showSetupModal}
@@ -121,6 +120,6 @@ export default function ManageTwoFactor(props: Props) {
                 fetchSetupData={fetchSetupData}
                 errors={errors}
             />
-        </div>
+        </Box>
     );
 }

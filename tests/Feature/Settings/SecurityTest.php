@@ -12,9 +12,6 @@ test('security page is displayed', function () {
         'confirm' => true,
         'confirmPassword' => true,
     ]);
-    Features::passkeys([
-        'confirmPassword' => true,
-    ]);
 
     $user = User::factory()->create();
 
@@ -23,10 +20,11 @@ test('security page is displayed', function () {
         ->get(route('security.edit'))
         ->assertInertia(fn (Assert $page) => $page
             ->component('settings/security')
-            ->where('canManagePasskeys', true)
-            ->where('passkeys', [])
+            ->missing('canManagePasskeys')
+            ->missing('passkeys')
             ->where('canManageTwoFactor', true)
-            ->where('twoFactorEnabled', false),
+            ->where('twoFactorEnabled', false)
+            ->whereType('passwordRules', 'string'),
         );
 });
 
@@ -59,16 +57,16 @@ test('security page renders without two factor when feature is disabled', functi
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('settings/security')
-            ->where('canManagePasskeys', false)
-            ->where('passkeys', [])
+            ->missing('canManagePasskeys')
+            ->missing('passkeys')
             ->where('canManageTwoFactor', false)
             ->missing('twoFactorEnabled')
             ->missing('requiresConfirmation'),
         );
 });
 
-test('password can be updated', function () {
-    $user = User::factory()->create();
+test('password can be updated and all sessions are invalidated', function () {
+    $user = User::factory()->withTwoFactor()->create();
 
     $response = $this
         ->actingAs($user)
@@ -81,9 +79,16 @@ test('password can be updated', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('login'));
 
-    expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue();
+    $user->refresh();
+
+    expect($user->password)->toStartWith('$argon2id$');
+    expect(Hash::check('new-password', $user->password))->toBeTrue();
+    expect($user->two_factor_secret)->not->toBeNull();
+    expect($user->two_factor_recovery_codes)->not->toBeNull();
+    expect($user->two_factor_confirmed_at)->not->toBeNull();
+    $this->assertGuest();
 });
 
 test('correct password must be provided to update password', function () {
@@ -101,4 +106,55 @@ test('correct password must be provided to update password', function () {
     $response
         ->assertSessionHasErrors('current_password')
         ->assertRedirect(route('security.edit'));
+});
+
+test('new password must be at least twelve characters', function () {
+    $user = User::factory()->create();
+
+    $response = $this
+        ->actingAs($user)
+        ->from(route('security.edit'))
+        ->put(route('user-password.update'), [
+            'current_password' => 'password',
+            'password' => 'short-pass',
+            'password_confirmation' => 'short-pass',
+        ]);
+
+    $response
+        ->assertSessionHasErrors('password')
+        ->assertRedirect(route('security.edit'));
+
+    expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
+});
+
+test('new password must be confirmed', function () {
+    $user = User::factory()->create();
+
+    $response = $this
+        ->actingAs($user)
+        ->from(route('security.edit'))
+        ->put(route('user-password.update'), [
+            'current_password' => 'password',
+            'password' => 'new-password',
+            'password_confirmation' => 'different-password',
+        ]);
+
+    $response
+        ->assertSessionHasErrors('password')
+        ->assertRedirect(route('security.edit'));
+});
+
+test('disabling two factor authentication is closed', function () {
+    $user = User::factory()->withTwoFactor()->create();
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->delete('/user/two-factor-authentication')
+        ->assertNotFound();
+
+    $user->refresh();
+
+    expect($user->two_factor_secret)->not->toBeNull();
+    expect($user->two_factor_recovery_codes)->not->toBeNull();
+    expect($user->two_factor_confirmed_at)->not->toBeNull();
 });

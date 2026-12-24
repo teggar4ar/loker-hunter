@@ -1,26 +1,22 @@
+import { Typography } from '@mui/material';
+
 export default function Heading({
     title,
     description,
-    variant = 'default',
 }: {
     title: string;
     description?: string;
-    variant?: 'default' | 'small';
 }) {
     return (
-        <header className={variant === 'small' ? '' : 'mb-8 space-y-0.5'}>
-            <h2
-                className={
-                    variant === 'small'
-                        ? 'mb-0.5 text-base font-medium'
-                        : 'text-xl font-semibold tracking-tight'
-                }
-            >
+        <header>
+            <Typography variant="h6" component="h2" gutterBottom>
                 {title}
-            </h2>
-            {description && (
-                <p className="text-sm text-muted-foreground">{description}</p>
-            )}
+            </Typography>
+            {description ? (
+                <Typography variant="body2" color="text.secondary">
+                    {description}
+                </Typography>
+            ) : null}
         </header>
     );
 }
