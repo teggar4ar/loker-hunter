@@ -10,6 +10,7 @@ services:
         image: loker-hunter-app:dev
         volumes:
             - ./:/app
+        mem_limit: 1024m
 
     worker:
         build:

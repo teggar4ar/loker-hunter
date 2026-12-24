@@ -56,15 +56,17 @@
             "@php artisan dev"
         ],
         "lint": [
-            "pint --parallel"
-        ],
-        "lint:check": [
             "pint --parallel --test"
+        ],
+        "fix": [
+            "pint --parallel"
         ],
         "ci:check": [
             "Composer\\Config::disableProcessTimeout",
-            "pnpm check",
-            "pnpm types:check",
+            "pnpm lint",
+            "pnpm typecheck",
+            "pnpm test",
+            "pnpm build",
             "@test"
         ],
         "types:check": [
@@ -72,7 +74,7 @@
         ],
         "test": [
             "@php artisan config:clear --ansi",
-            "@lint:check",
+            "@lint",
             "@types:check",
             "@php artisan test"
         ],

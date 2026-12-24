@@ -10,18 +10,18 @@
 
 ## Commands
 
-- Backend gate: `composer test` — `config:clear` → Pint `--test` → PHPStan → Pest. PHPStan level 7 covers `app/`, `bootstrap/app.php`, `config/`, `database/`, `routes/`.
-- Full gate: `composer ci:check` — frontend check + TS types + `composer test`.
+- Backend gate: `composer test` — `config:clear` → Pint `--test` → PHPStan (level max) → Pest. PHPStan covers `app/`, `bootstrap/app.php`, `config/`, `database/`, `routes/`.
+- Full gate: `composer ci:check` — frontend lint/typecheck/test/build + backend `composer test`.
 - Focused Pest: `php artisan test tests/Feature/DashboardTest.php` or `php artisan test --filter=<name>`.
-- Frontend: `pnpm check` (`vp` lint/format check), `pnpm check:fix`, `pnpm types:check` (`tsc --noEmit`); build with `pnpm build`.
+- Frontend: `pnpm lint` (ESLint + Prettier check), `pnpm fix`, `pnpm typecheck` (`tsc --noEmit`), `pnpm test` (Vitest); build with `pnpm build`.
 - Pest Feature tests auto-use `RefreshDatabase`; `phpunit.xml` sets sqlite `:memory:`, array cache/session, sync queue, array mail.
 
 ## Quirks
 
 - Frontend uses Material UI and `ziggy-js`; Wayfinder, Tailwind, and shadcn components were removed.
 - Fortify enabled features: `twoFactorAuthentication` (confirm + confirmPassword) and `updatePasswords`; login uses email. Only login, confirm-password, two-factor-challenge, dashboard, welcome, and security settings pages exist.
-- Frontend toolchain is `vite-plus` (`vp` in `vite.config.ts`), not plain Vite; lint denies warnings and is type-aware.
-- Formatting: Pint preset `laravel`; frontend 4 spaces, single quotes, semicolons, print width 80. TS is strict.
+- Frontend toolchain is `vite-plus` (`vp` in `vite.config.ts`) for dev/build, not plain Vite; lint/format use ESLint flat (type-aware) + Prettier.
+- Formatting: Pint preset `laravel`; frontend 4 spaces, single quotes, semicolons, print width 80. TS is strict with `noUncheckedIndexedAccess` and `noUnusedLocals`.
 - `boost.json` enables Laravel Boost local tools/skills.
 
 ## Editing requirements

@@ -85,7 +85,9 @@ export default function TwoFactorRecoveryCodes({
                 >
                     <Button
                         variant="contained"
-                        onClick={toggleCodesVisibility}
+                        onClick={() => {
+                            void toggleCodesVisibility();
+                        }}
                         aria-expanded={codesAreVisible}
                         aria-controls="recovery-codes-section"
                         startIcon={
@@ -103,7 +105,9 @@ export default function TwoFactorRecoveryCodes({
                             )}
                             method="post"
                             options={{ preserveScroll: true }}
-                            onSuccess={fetchRecoveryCodes}
+                            onSuccess={() => {
+                                void fetchRecoveryCodes();
+                            }}
                         >
                             {({ processing }) => (
                                 <Button

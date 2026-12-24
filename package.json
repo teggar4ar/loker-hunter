@@ -6,8 +6,12 @@
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "dev": "vp dev",
-        "check": "vp check",
-        "check:fix": "vp check --fix",
+        "test": "vitest run",
+        "lint": "eslint . && prettier --check .",
+        "fix": "eslint . --fix && prettier --write .",
+        "typecheck": "tsc --noEmit",
+        "check": "eslint . && prettier --check .",
+        "check:fix": "eslint . --fix && prettier --write .",
         "types:check": "tsc --noEmit"
     },
     "dependencies": {
@@ -29,9 +33,16 @@
         "ziggy-js": "^2.7.0"
     },
     "devDependencies": {
+        "@eslint/js": "^10.0.1",
         "@types/node": "^22.13.5",
+        "eslint": "^10.17.0",
+        "eslint-config-prettier": "^10.2.0",
+        "eslint-plugin-react-hooks": "^7.1.1",
         "oxc-transform-react": "^0.156.0",
-        "vite-plus": "1.8.0"
+        "prettier": "^3.10.3",
+        "typescript-eslint": "^8.77.0",
+        "vite-plus": "1.8.0",
+        "vitest": "^5.1.2"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1",
