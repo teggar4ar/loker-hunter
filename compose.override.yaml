@@ -1,0 +1,57 @@
+services:
+    caddy:
+        volumes:
+            - ./docker/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+
+    web:
+        build:
+            context: .
+            target: dev
+        image: loker-hunter-app:dev
+        volumes:
+            - ./:/app
+
+    worker:
+        build:
+            context: .
+            target: dev
+        image: loker-hunter-app:dev
+        volumes:
+            - ./:/app
+
+    collector:
+        build:
+            context: .
+            target: dev
+        image: loker-hunter-app:dev
+        volumes:
+            - ./:/app
+
+    vite:
+        build:
+            context: .
+            target: dev
+        image: loker-hunter-app:dev
+        working_dir: /app
+        command:
+            [
+                'sh',
+                '-c',
+                'pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0',
+            ]
+        environment:
+            VITE_APP_NAME: ${APP_NAME:-Laravel}
+        volumes:
+            - ./:/app
+        ports:
+            - '127.0.0.1:5173:5173'
+        mem_limit: 512m
+        restart: unless-stopped
+
+    mailpit:
+        image: axllent/mailpit:v1.35.1
+        environment:
+            MP_SMTP_BIND_ADDR: '[::]:2525'
+        ports:
+            - '127.0.0.1:8025:8025'
+        restart: unless-stopped

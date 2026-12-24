@@ -1,0 +1,93 @@
+name: loker-hunter
+
+x-app-build: &app-build
+    context: .
+    target: prod
+
+services:
+    caddy:
+        image: caddy:2.11.9
+        ports:
+            - '80:80'
+            - '443:443'
+        volumes:
+            - caddy_data:/data
+            - caddy_config:/config
+            - ./public:/app/public:ro
+            - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+        depends_on:
+            web:
+                condition: service_healthy
+        mem_limit: 64m
+        restart: unless-stopped
+
+    web:
+        build: *app-build
+        image: loker-hunter-app:local
+        env_file: .env
+        expose:
+            - '9000'
+        depends_on:
+            db:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', '/usr/local/bin/healthcheck-web.sh']
+            interval: 30s
+            timeout: 10s
+            retries: 3
+            start_period: 20s
+        mem_limit: 384m
+        restart: unless-stopped
+
+    worker:
+        build: *app-build
+        image: loker-hunter-app:local
+        command: ['php', 'artisan', 'queue:work', '--sleep=3', '--tries=1']
+        env_file: .env
+        depends_on:
+            db:
+                condition: service_healthy
+        mem_limit: 512m
+        restart: unless-stopped
+
+    collector:
+        build: *app-build
+        image: loker-hunter-app:local
+        command:
+            [
+                'php',
+                'artisan',
+                'queue:work',
+                '--queue=collector',
+                '--sleep=3',
+                '--tries=1',
+            ]
+        env_file: .env
+        depends_on:
+            db:
+                condition: service_healthy
+        mem_limit: 1200m
+        restart: unless-stopped
+
+    db:
+        image: mysql:8.4.13.1
+        environment:
+            MYSQL_DATABASE: ${DB_DATABASE:-loker_hunter}
+            MYSQL_USER: ${DB_USERNAME:-loker_hunter}
+            MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+            MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set}
+        volumes:
+            - db_data:/var/lib/mysql
+        healthcheck:
+            test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1']
+            interval: 10s
+            timeout: 5s
+            retries: 5
+            start_period: 10s
+        mem_limit: 768m
+        restart: unless-stopped
+
+volumes:
+    caddy_data:
+    caddy_config:
+    db_data:

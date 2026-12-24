@@ -13,6 +13,7 @@ export default defineConfig({
         react({ compiler: true }),
     ]),
     server: {
+        origin: 'http://localhost:5173',
         watch: {
             ignored: [
                 '**/.agents/**',

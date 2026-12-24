@@ -1,0 +1,10 @@
+{
+	local_certs
+}
+
+https://localhost {
+	tls internal
+	root * /app/public
+	php_fastcgi web:9000
+	file_server
+}
