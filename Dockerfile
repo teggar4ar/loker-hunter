@@ -62,10 +62,11 @@ WORKDIR /app
 RUN --mount=type=cache,target=/root/.npm \
     npm install --global pnpm@11.22.0
 
-COPY --link package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-
-RUN --mount=type=cache,target=/pnpm/store \
-    pnpm install --frozen-lockfile --store-dir /pnpm/store
+RUN --mount=type=bind,source=package.json,target=package.json \
+    --mount=type=bind,source=pnpm-lock.yaml,target=pnpm-lock.yaml \
+    --mount=type=bind,source=pnpm-workspace.yaml,target=pnpm-workspace.yaml \
+    --mount=type=cache,target=/pnpm/store \
+    pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm/store
 
 COPY --link . .
 
@@ -94,6 +95,9 @@ EXPOSE 9000
 
 CMD ["php-fpm"]
 
+# shortcut: caddy runs as the official image's root user so existing root-owned
+# caddy_data/caddy_config volumes keep working; switch to a non-root entrypoint
+# when volumes can be migrated.
 FROM caddy:2.11.9 AS caddy
 
 WORKDIR /app
