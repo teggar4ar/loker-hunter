@@ -175,6 +175,7 @@ semua perintah produksi dengan `-f compose.yaml`.
   `.env.example`, lalu sesuaikan minimal:
 
     ```dotenv
+    APP_NAME=Loker Hunter
     APP_ENV=production
     APP_DEBUG=false
     APP_URL=https://<domain>
@@ -184,9 +185,16 @@ semua perintah produksi dengan `-f compose.yaml`.
     DB_ROOT_PASSWORD=<kata-sandi-root-kuat>
     ```
 
-    `APP_KEY` dibuat sekali dan disimpan di password manager; kehilangan kunci
-    ini membuat rahasia di database tidak terbaca. Ganti juga nilai dev lain
-    dari `.env.example` (misalnya `LOG_LEVEL` dan pengaturan email).
+    `APP_KEY` dibuat sekali dengan `echo "base64:$(openssl rand -base64 32)"`
+    dan disimpan di password manager; kehilangan kunci ini membuat rahasia di
+    database tidak terbaca.
+
+    `APP_NAME` ikut dikompilasi ke aset frontend saat build. Tetapkan nilainya
+    sebelum build; bila diubah setelahnya, bangun ulang image dengan
+    `docker compose -f compose.yaml build`.
+
+    Ganti juga nilai dev lain dari `.env.example` (misalnya `LOG_LEVEL` dan
+    pengaturan email).
 
     ```bash
     chmod 600 .env
@@ -266,7 +274,8 @@ Dari root direktori deploy:
 - **Healthcheck produksi gagal** — cek `docker compose -f compose.yaml ps` dan
   log `web`/`db`; `curl https://<domain>/health` mengembalikan `gagal` bila
   database belum siap atau kredensial di `.env` salah. `.env` tidak ikut image;
-  setelah mengubahnya, jalankan `docker compose -f compose.yaml up -d`.
+  setelah mengubahnya, jalankan `docker compose -f compose.yaml up -d` (dan
+  `docker compose -f compose.yaml build` bila `APP_NAME` berubah).
 
 ## Dokumen
 

@@ -3,6 +3,7 @@
 .gitattributes
 .editorconfig
 .npmrc
+auth.json
 .github
 .agents
 .vscode
