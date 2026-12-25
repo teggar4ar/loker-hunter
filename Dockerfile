@@ -55,6 +55,22 @@ COPY --link --chown=1000:1000 . .
 
 RUN composer dump-autoload --optimize
 
+FROM node:26.15.1-trixie-slim AS assets
+
+WORKDIR /app
+
+RUN --mount=type=cache,target=/root/.npm \
+    npm install --global pnpm@11.22.0
+
+COPY --link package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+
+RUN --mount=type=cache,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store
+
+COPY --link . .
+
+RUN pnpm build
+
 FROM base AS prod
 
 ENV APP_ENV=production
@@ -69,9 +85,19 @@ RUN --mount=type=cache,target=/tmp/composer-cache,uid=1000,gid=1000 \
 
 COPY --link --chown=1000:1000 . .
 
+COPY --link --chown=1000:1000 --from=assets /app/public/build ./public/build
+
 RUN --mount=type=bind,from=composer:2,source=/usr/bin/composer,target=/tmp/composer \
     /tmp/composer dump-autoload --no-dev --optimize
 
 EXPOSE 9000
 
 CMD ["php-fpm"]
+
+FROM caddy:2.11.9 AS caddy
+
+WORKDIR /app
+
+COPY --link --from=assets /app/public/build /app/public/build
+COPY --link --from=assets /app/public/apple-touch-icon.png /app/public/favicon.ico /app/public/favicon.svg /app/public/robots.txt /app/public/
+COPY --link docker/Caddyfile /etc/caddy/Caddyfile

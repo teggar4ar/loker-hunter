@@ -7,6 +7,7 @@
 .vscode
 .idea
 node_modules
+.pnpm-store
 vendor
 .phpunit.cache
 .phpunit.result.cache
@@ -19,7 +20,9 @@ storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
+storage/inertia-devtools
 storage/pail
+caddy-root.crt
 database/*.sqlite
 *.md
 docs

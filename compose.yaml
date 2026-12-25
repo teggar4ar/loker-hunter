@@ -6,15 +6,16 @@ x-app-build: &app-build
 
 services:
     caddy:
-        image: caddy:2.11.9
+        build:
+            context: .
+            target: caddy
+        image: loker-hunter-caddy:local
         ports:
             - '80:80'
             - '443:443'
         volumes:
             - caddy_data:/data
             - caddy_config:/config
-            - ./public:/app/public:ro
-            - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
         environment:
             APP_DOMAIN: ${APP_DOMAIN:-localhost}
         depends_on:

@@ -1,6 +1,7 @@
 services:
     caddy:
         volumes:
+            - ./public:/app/public:ro
             - ./docker/Caddyfile.dev:/etc/caddy/Caddyfile:ro
 
     web:
