@@ -1,5 +1,7 @@
 services:
     caddy:
+        build: !reset null
+        image: caddy:2.11.9
         volumes:
             - ./public:/app/public:ro
             - ./docker/Caddyfile.dev:/etc/caddy/Caddyfile:ro

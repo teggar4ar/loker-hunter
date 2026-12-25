@@ -70,6 +70,8 @@ RUN --mount=type=bind,source=package.json,target=package.json \
 
 COPY --link . .
 
+ARG VITE_APP_NAME=Laravel
+
 RUN pnpm build
 
 FROM base AS prod
@@ -102,6 +104,5 @@ FROM caddy:2.11.9 AS caddy
 
 WORKDIR /app
 
-COPY --link --from=assets /app/public/build /app/public/build
-COPY --link --from=assets /app/public/apple-touch-icon.png /app/public/favicon.ico /app/public/favicon.svg /app/public/robots.txt /app/public/
+COPY --link --exclude=index.php --exclude=.htaccess --from=assets /app/public /app/public
 COPY --link docker/Caddyfile /etc/caddy/Caddyfile

@@ -3,12 +3,16 @@ name: loker-hunter
 x-app-build: &app-build
     context: .
     target: prod
+    args:
+        VITE_APP_NAME: ${APP_NAME:-Laravel}
 
 services:
     caddy:
         build:
             context: .
             target: caddy
+            args:
+                VITE_APP_NAME: ${APP_NAME:-Laravel}
         image: loker-hunter-caddy:local
         ports:
             - '80:80'
