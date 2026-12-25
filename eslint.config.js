@@ -28,6 +28,17 @@ export default defineConfig(
                 tsconfigRootDir: import.meta.dirname,
             },
         },
+        rules: {
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector:
+                        'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+                    message:
+                        'dangerouslySetInnerHTML dilarang untuk konten lowongan; render sebagai teks biasa (NFR-SEC-17).',
+                },
+            ],
+        },
     },
     {
         files: ['resources/js/**/*.d.ts'],

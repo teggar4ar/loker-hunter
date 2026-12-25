@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    services:
+      mysql:
+        # mysql:8.5 is not published on Docker Hub; matches repo pin (Issue #2 deviation).
+        image: mysql:8.4.13.1
+        env:
+          MYSQL_DATABASE: loker_hunter_test
+          MYSQL_USER: loker_hunter
+          MYSQL_PASSWORD: loker_hunter
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, intl, mbstring, pcntl, pdo_mysql, pdo_sqlite, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Check PHPUnit configs match outside DB settings
+        run: diff <(grep -v 'DB_' phpunit.xml) <(grep -v 'DB_' phpunit.ci.xml)
+
+      - name: Run Pint
+        run: composer lint
+
+      - name: Run Larastan (level max)
+        run: composer types:check
+
+      - name: Run Pest with MySQL
+        run: vendor/bin/pest --configuration=phpunit.ci.xml
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+          cache: pnpm
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint and format check
+        run: pnpm lint
+
+      - name: Run Vitest
+        run: pnpm test
+
+      - name: Build frontend
+        run: pnpm build
+
+      - name: Check bundle budget
+        run: pnpm run check:bundle

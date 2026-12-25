@@ -5,6 +5,7 @@
     "scripts": {
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
+        "check:bundle": "node --test scripts/check-bundle.test.mjs && node scripts/check-bundle.mjs",
         "dev": "vp dev",
         "test": "vitest run",
         "lint": "eslint . && prettier --check .",

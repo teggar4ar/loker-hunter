@@ -60,6 +60,7 @@ function TwoFactorSetupStep({
                     >
                         {qrCodeSvg ? (
                             <Box
+                                // eslint-disable-next-line no-restricted-syntax -- Fortify QR SVG is trusted markup
                                 dangerouslySetInnerHTML={{ __html: qrCodeSvg }}
                                 sx={{
                                     width: '100%',
