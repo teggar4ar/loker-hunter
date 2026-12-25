@@ -157,6 +157,91 @@ docker compose up -d
 Root CA Caddy dibuat ulang, jadi ekspor dan trust ulang `caddy-root.crt` yang
 baru.
 
+## Deploy produksi
+
+Produksi hanya memakai `compose.yaml`; `compose.override.yaml` tidak boleh ikut
+termuat karena berisi bind mount source, Vite, Mailpit, dan Caddy dev. Jalankan
+semua perintah produksi dengan `-f compose.yaml`.
+
+### Prasyarat
+
+- VPS dengan Docker Engine dan Compose (2 core, 4 GB RAM, swap 1–2 GB).
+- Domain dengan A/AAAA mengarah ke IP VPS. Caddy menerbitkan sertifikat HTTPS
+  otomatis setelah DNS mengarah ke VPS.
+- Firewall host hanya membuka port 80, 443, dan SSH (SSH memakai kunci, tanpa
+  login password). MySQL dan FastCGI hanya ada di jaringan internal Docker.
+- `.env` produksi di root direktori deploy, sejajar `compose.yaml`, dengan izin
+  `600`. Berkas ini tidak di-commit dan tidak masuk image. Mulai dari
+  `.env.example`, lalu sesuaikan minimal:
+
+    ```dotenv
+    APP_ENV=production
+    APP_DEBUG=false
+    APP_URL=https://<domain>
+    APP_DOMAIN=<domain>
+    APP_KEY=base64:...
+    DB_PASSWORD=<kata-sandi-kuat>
+    DB_ROOT_PASSWORD=<kata-sandi-root-kuat>
+    ```
+
+    `APP_KEY` dibuat sekali dan disimpan di password manager; kehilangan kunci
+    ini membuat rahasia di database tidak terbaca. Ganti juga nilai dev lain
+    dari `.env.example` (misalnya `LOG_LEVEL` dan pengaturan email).
+
+    ```bash
+    chmod 600 .env
+    ```
+
+### Deploy pertama
+
+Dari root direktori deploy:
+
+1. Bangun image app dan Caddy dari sumber (sementara; tarik image GHCR
+   menyusul di Issue #4):
+
+    ```bash
+    docker compose -f compose.yaml build
+    ```
+
+2. Nyalakan database dan tunggu sehat:
+
+    ```bash
+    docker compose -f compose.yaml up -d --wait db
+    ```
+
+3. Jalankan migrasi:
+
+    ```bash
+    docker compose -f compose.yaml run --rm web php artisan migrate --force
+    ```
+
+4. Nyalakan seluruh layanan:
+
+    ```bash
+    docker compose -f compose.yaml up -d --wait
+    ```
+
+5. Cek container dan endpoint kesehatan publik:
+
+    ```bash
+    docker compose -f compose.yaml ps
+    curl https://<domain>/health
+    ```
+
+    `caddy`, `web`, dan `db` sehat; `worker` dan `collector` berjalan. `curl`
+    mengembalikan `ok` bila database terjangkau, atau `gagal` bila tidak.
+
+### Deploy versi baru
+
+1. Backup database bila rilis membawa migrasi.
+2. Bangun image baru dengan `docker compose -f compose.yaml build`, atau tarik
+   image GHCR dengan `docker compose -f compose.yaml pull` setelah tersedia di
+   Issue #4.
+3. Jalankan migrasi:
+   `docker compose -f compose.yaml run --rm web php artisan migrate --force`.
+4. Nyalakan ulang layanan: `docker compose -f compose.yaml up -d --wait`.
+5. Cek `curl https://<domain>/health` mengembalikan `ok`.
+
 ## Troubleshooting
 
 - **Port 80/443 sudah dipakai** — Caddy gagal start bila port host 80 atau 443
@@ -170,6 +255,18 @@ baru.
 - **Browser masih menolak `https://localhost`** — root CA belum di-trust di
   host yang dipakai browser, atau volume `caddy_data` sudah dibuat ulang;
   ekspor dan trust ulang `caddy-root.crt`.
+- **Deploy produksi memuat layanan dev** — `compose.override.yaml` otomatis
+  dimuat bila `-f compose.yaml` tidak dipakai. Selalu jalankan perintah
+  produksi dengan `-f compose.yaml`.
+- **Caddy produksi gagal start atau port 80/443 bentrok** — pastikan stack dev
+  atau layanan lain tidak memakai port yang sama, lalu cek
+  `docker compose -f compose.yaml logs caddy`.
+- **Sertifikat HTTPS belum terbit** — pastikan DNS domain mengarah ke VPS dan
+  port 80/443 terbuka dari internet, lalu cek log `caddy`.
+- **Healthcheck produksi gagal** — cek `docker compose -f compose.yaml ps` dan
+  log `web`/`db`; `curl https://<domain>/health` mengembalikan `gagal` bila
+  database belum siap atau kredensial di `.env` salah. `.env` tidak ikut image;
+  setelah mengubahnya, jalankan `docker compose -f compose.yaml up -d`.
 
 ## Dokumen
 
