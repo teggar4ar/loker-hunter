@@ -33,20 +33,22 @@ export default function Login({ status }: Props) {
             >
                 {({ processing, errors }) => (
                     <Stack spacing={2.5}>
-                        <FormControl fullWidth error={Boolean(errors.email)}>
-                            <FormLabel htmlFor="email">Email address</FormLabel>
+                        <FormControl fullWidth error={Boolean(errors.username)}>
+                            <FormLabel htmlFor="username">Username</FormLabel>
                             <OutlinedInput
-                                id="email"
-                                type="email"
-                                name="email"
+                                id="username"
+                                type="text"
+                                name="username"
                                 required
                                 autoFocus
-                                autoComplete="email"
-                                placeholder="email@example.com"
-                                error={Boolean(errors.email)}
+                                autoComplete="username"
+                                placeholder="username"
+                                error={Boolean(errors.username)}
                             />
-                            {errors.email ? (
-                                <FormHelperText>{errors.email}</FormHelperText>
+                            {errors.username ? (
+                                <FormHelperText>
+                                    {errors.username}
+                                </FormHelperText>
                             ) : null}
                         </FormControl>
 
@@ -79,5 +81,5 @@ export default function Login({ status }: Props) {
 
 Login.layout = {
     title: 'Log in to your account',
-    description: 'Enter your email and password below to log in',
+    description: 'Enter your username and password below to log in',
 };

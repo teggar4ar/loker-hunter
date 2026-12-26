@@ -45,7 +45,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
                             color="text.secondary"
                             sx={{ mx: 2 }}
                         >
-                            {auth.user.name}
+                            {auth.user.username}
                         </Typography>
                     ) : null}
                     <Button variant="outlined" onClick={logout}>

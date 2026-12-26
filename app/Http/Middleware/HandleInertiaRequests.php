@@ -34,8 +34,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $user instanceof User ? [
                     'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
+                    'username' => $user->username,
                 ] : null,
             ],
         ];
