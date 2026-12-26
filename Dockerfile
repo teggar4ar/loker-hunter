@@ -98,8 +98,6 @@ RUN --mount=type=bind,from=composer:2,source=/usr/bin/composer,target=/tmp/compo
 
 EXPOSE 9000
 
-CMD ["php-fpm"]
-
 # shortcut: caddy runs as the official image's root user so existing root-owned
 # caddy_data/caddy_config volumes keep working; switch to a non-root entrypoint
 # when volumes can be migrated.

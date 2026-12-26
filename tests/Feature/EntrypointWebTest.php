@@ -62,6 +62,16 @@ test('web entrypoint issues setup code before php-fpm and keeps exit code', func
     ]);
 });
 
+test('web entrypoint treats a leading option as php-fpm', function () {
+    [$exitCode, $calls] = runEntrypointWebScript(['-F']);
+
+    expect($exitCode)->toBe(0);
+    expect($calls)->toBe([
+        'php artisan setup-code:issue',
+        'php-fpm -F',
+    ]);
+});
+
 test('web entrypoint still starts php-fpm when issuing code exits non-zero', function () {
     [$exitCode, $calls] = runEntrypointWebScript(['php-fpm'], issueExit: 1);
 
