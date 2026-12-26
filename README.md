@@ -218,8 +218,10 @@ Dari root direktori deploy:
     docker compose -f compose.yaml pull
     ```
 
-    Alternatif tanpa GHCR: bangun dari sumber dengan
-    `TAG=local docker compose -f compose.yaml build`.
+    Alternatif tanpa GHCR: set `TAG=local` sekali di shell
+    (`export TAG=local`) atau ubah `TAG` di `.env`, lalu jalankan
+    `docker compose -f compose.yaml build` dan langkah berikutnya di shell
+    yang sama.
 
 2. Nyalakan database dan tunggu sehat:
 
@@ -253,8 +255,8 @@ Dari root direktori deploy:
 
 1. Backup database bila rilis membawa migrasi.
 2. Ubah `TAG` di `.env` ke versi rilis baru, lalu tarik image GHCR:
-   `docker compose -f compose.yaml pull` (atau bangun dari sumber dengan
-   `TAG=local docker compose -f compose.yaml build`).
+   `docker compose -f compose.yaml pull` (atau bangun dari sumber: set
+   `export TAG=local` lalu `docker compose -f compose.yaml build`).
 3. Jalankan migrasi:
    `docker compose -f compose.yaml run --rm web php artisan migrate --force`.
 4. Nyalakan ulang layanan: `docker compose -f compose.yaml up -d --wait`.

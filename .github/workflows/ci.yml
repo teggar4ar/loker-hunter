@@ -107,7 +107,7 @@ jobs:
           tools: composer:v2
           coverage: none
       - name: Audit Composer dependencies
-        # Fail on high/critical advisories per SDD §6.10; lower severities are informational.
+        # Fail on high/critical advisories (also those without a fix; stricter than SDD §6.10).
         run: composer audit --locked --no-interaction --ignore-severity=low --ignore-severity=medium
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -118,7 +118,10 @@ jobs:
         with:
           node-version: '26.15.1'
       - name: Audit JS dependencies
+        # Fail on high/critical advisories, including those without a fix (stricter than SDD §6.10).
         run: pnpm audit --audit-level high
+      - name: Test image secret check
+        run: node --test scripts/check-image-secrets.test.mjs
       - name: Run gitleaks
         uses: gitleaks/gitleaks-action@v3
         env:
