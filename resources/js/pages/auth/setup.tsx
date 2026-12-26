@@ -10,7 +10,11 @@ import { Form, Head } from '@inertiajs/react';
 import { route } from 'ziggy-js';
 import PasswordInput from '@/components/password-input';
 
-export default function Setup() {
+type Props = {
+    passwordRules: string;
+};
+
+export default function Setup({ passwordRules }: Props) {
     return (
         <>
             <Head title="Buat akun" />
@@ -64,6 +68,7 @@ export default function Setup() {
                             required
                             autoComplete="new-password"
                             placeholder="Password"
+                            passwordRules={passwordRules}
                             error={Boolean(errors.password)}
                             helperText={
                                 errors.password ?? 'Minimal 12 karakter'

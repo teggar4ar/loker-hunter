@@ -20,6 +20,12 @@ class SetupController extends Controller
 {
     private const string LIMITER_SCOPE = 'setup';
 
+    private const string RESULT_OK = 'ok';
+
+    private const string RESULT_UNAVAILABLE = 'unavailable';
+
+    private const string RESULT_INVALID_CODE = 'invalid-code';
+
     /**
      * Show the first-account setup form.
      */
@@ -27,7 +33,9 @@ class SetupController extends Controller
     {
         abort_unless($this->isSetupAvailable(), 404);
 
-        return Inertia::render('auth/setup');
+        return Inertia::render('auth/setup', [
+            'passwordRules' => Password::defaults()->toPasswordRulesString(),
+        ]);
     }
 
     /**
@@ -52,6 +60,22 @@ class SetupController extends Controller
             'code' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string', 'max:255', Password::default()],
+        ], [
+            'code.required' => 'Kode setup wajib diisi.',
+            'code.string' => 'Kode setup harus berupa teks.',
+            'code.max' => 'Kode setup maksimal 255 karakter.',
+            'username.required' => 'Username wajib diisi.',
+            'username.string' => 'Username harus berupa teks.',
+            'username.max' => 'Username maksimal 255 karakter.',
+            'password.required' => 'Password wajib diisi.',
+            'password.string' => 'Password harus berupa teks.',
+            'password.max' => 'Password maksimal 255 karakter.',
+            'password.min' => 'Password minimal :min karakter.',
+            'password.mixed' => 'Password harus memuat huruf besar dan kecil.',
+            'password.letters' => 'Password harus memuat huruf.',
+            'password.numbers' => 'Password harus memuat angka.',
+            'password.symbols' => 'Password harus memuat simbol.',
+            'password.uncompromised' => 'Password pernah bocor; gunakan password lain.',
         ]);
 
         if ($validator->fails()) {
@@ -63,50 +87,52 @@ class SetupController extends Controller
         /** @var array{code: string, username: string, password: string} $input */
         $input = $validator->validated();
 
-        $result = DB::transaction(function () use ($input): string {
-            if (User::query()->where('login_enabled', true)->lockForUpdate()->exists()) {
-                return 'unavailable';
+        $outcome = DB::transaction(function () use ($input): string {
+            $activeCodes = SetupCode::query()
+                ->whereNull('used_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($activeCodes->isEmpty()) {
+                return self::RESULT_UNAVAILABLE;
             }
 
             $codeHash = hash('sha256', $input['code']);
             $matched = null;
 
-            foreach (SetupCode::query()->whereNull('used_at')->orderBy('id')->lockForUpdate()->get() as $candidate) {
+            foreach ($activeCodes as $candidate) {
                 if (hash_equals($candidate->code_hash, $codeHash)) {
                     $matched = $candidate;
                 }
             }
 
             if (! $matched instanceof SetupCode) {
-                return 'invalid-code';
+                return self::RESULT_INVALID_CODE;
             }
 
-            $user = User::query()->lockForUpdate()->first();
+            $user = User::query()->lockForUpdate()->first() ?? new User;
 
-            if ($user instanceof User) {
-                $user->forceFill([
-                    'username' => $input['username'],
-                    'password' => Hash::make($input['password']),
-                    'login_enabled' => true,
-                ])->save();
-            } else {
-                User::query()->create([
-                    'username' => $input['username'],
-                    'password' => Hash::make($input['password']),
-                    'login_enabled' => true,
-                ]);
+            if ($user->exists && $user->login_enabled) {
+                return self::RESULT_UNAVAILABLE;
             }
+
+            $user->forceFill([
+                'username' => $input['username'],
+                'password' => Hash::make($input['password']),
+                'login_enabled' => true,
+            ])->save();
 
             $matched->forceFill(['used_at' => now()])->save();
 
-            return 'ok';
-        });
+            return self::RESULT_OK;
+        }, 3);
 
-        if ($result === 'unavailable') {
+        if ($outcome === self::RESULT_UNAVAILABLE) {
             abort(404);
         }
 
-        if ($result === 'invalid-code') {
+        if ($outcome === self::RESULT_INVALID_CODE) {
             $limiter->recordFailure(self::LIMITER_SCOPE, $ip);
 
             throw ValidationException::withMessages([

@@ -60,7 +60,9 @@ test('setup renders the setup form without exposing the plaintext code', functio
     $response = $this->get(route('setup.show'));
 
     $response->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('auth/setup'));
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/setup')
+            ->where('passwordRules', fn (string $rules) => str_contains($rules, 'minlength: 12')));
     expect($response->getContent())->not->toContain($plain);
 });
 
@@ -171,7 +173,10 @@ test('setup validates username and password of at least twelve characters', func
             'username' => '',
             'password' => str_repeat('a', 11),
         ])
-        ->assertSessionHasErrors(['username', 'password']);
+        ->assertSessionHasErrors([
+            'username' => 'Username wajib diisi.',
+            'password' => 'Password minimal 12 karakter.',
+        ]);
 
     expect(User::query()->count())->toBe(0);
     expect($code->fresh()?->used_at)->toBeNull();
@@ -187,10 +192,14 @@ test('setup blocks the sixth attempt per ip for a fixed fifteen minute window', 
         $this->withServerVariables(['REMOTE_ADDR' => $ip])
             ->from(route('setup.show'))
             ->post(route('setup.store'), setupPayload('ffffffffffffffffffffffffffffffff'))
-            ->assertSessionHasErrors('code');
+            ->assertSessionHasErrors(['code' => 'Kode setup tidak valid.']);
     }
 
     $this->travel(800)->seconds();
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post(route('setup.store'), [])
+        ->assertTooManyRequests();
 
     $this->withServerVariables(['REMOTE_ADDR' => $ip])
         ->post(route('setup.store'), setupPayload($plain))
@@ -206,6 +215,26 @@ test('setup blocks the sixth attempt per ip for a fixed fifteen minute window', 
         ->assertRedirect('/login');
 
     expect(User::query()->count())->toBe(1);
+});
+
+test('setup counts validation failures toward the limiter', function () {
+    $plain = '0123456789abcdef0123456789abcdef';
+    activeSetupCode($plain);
+    $ip = '203.0.113.62';
+    $this->travelTo(now()->startOfSecond());
+
+    foreach (range(1, 5) as $_) {
+        $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->from(route('setup.show'))
+            ->post(route('setup.store'), setupPayload($plain, 'Pemilik', 'pendek'))
+            ->assertSessionHasErrors('password');
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post(route('setup.store'), setupPayload($plain))
+        ->assertTooManyRequests();
+
+    expect(User::query()->count())->toBe(0);
 });
 
 test('setup resets the limiter after a successful submission', function () {
@@ -250,6 +279,22 @@ test('setup limits by real client ip and ignores spoofed headers from outside th
         ->assertTooManyRequests();
 
     expect(User::query()->count())->toBe(0);
+});
+
+test('setup rejects a second request with the same code after the first succeeds', function () {
+    $plain = '0123456789abcdef0123456789abcdef';
+    $code = activeSetupCode($plain);
+
+    $this->from(route('setup.show'))
+        ->post(route('setup.store'), setupPayload($plain, 'pertama'))
+        ->assertRedirect('/login');
+
+    $this->post(route('setup.store'), setupPayload($plain, 'kedua'))
+        ->assertNotFound();
+
+    expect(User::query()->count())->toBe(1);
+    expect(User::query()->sole()->username)->toBe('pertama');
+    expect($code->fresh()?->used_at)->not->toBeNull();
 });
 
 test('setup rolls back the account when marking the code used fails', function () {
