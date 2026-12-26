@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 
@@ -57,4 +58,23 @@ test('settings redirects to security', function () {
 
 test('password update route uses fortify endpoint', function () {
     expect(route('user-password.update', absolute: false))->toBe('/user/password');
+});
+
+test('user factory creates an active account with a lowercase username', function () {
+    $user = User::factory()->create();
+
+    expect($user->login_enabled)->toBeTrue();
+    expect($user->username)->toBe(strtolower($user->username));
+    expect($user->password)->toStartWith('$argon2id$');
+});
+
+test('new users are active by default', function () {
+    DB::table('users')->insert([
+        'username' => 'defaulted',
+        'password' => 'hash',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect(User::firstWhere('username', 'defaulted')?->login_enabled)->toBeTrue();
 });

@@ -14,6 +14,13 @@ test('setup codes allow only one active code per purpose', function () {
     expect(fn () => SetupCode::factory()->create())
         ->toThrow(QueryException::class);
 
+    $reset = SetupCode::factory()->create(['purpose' => 'reset']);
+
+    expect($reset->fresh()?->purpose)->toBe('reset');
+
+    expect(fn () => SetupCode::factory()->create(['purpose' => 'reset']))
+        ->toThrow(QueryException::class);
+
     $code->update(['used_at' => now()]);
 
     expect(SetupCode::factory()->create())->toBeInstanceOf(SetupCode::class);
