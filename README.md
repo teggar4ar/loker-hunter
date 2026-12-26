@@ -288,6 +288,10 @@ Dari root direktori deploy:
   database belum siap atau kredensial di `.env` salah. `.env` tidak ikut image;
   setelah mengubahnya, jalankan `docker compose -f compose.yaml up -d` (dan
   `docker compose -f compose.yaml build` bila `APP_NAME` berubah).
+- **Subnet Docker bentrok di VPS** — Compose memakai subnet default
+  `172.28.0.0/24` dengan Caddy di `172.28.0.10`. Bila bentrok dengan jaringan
+  host/VPN, ubah subnet dan `ipv4_address` Caddy di `compose.yaml`, lalu set
+  `TRUSTED_PROXIES` di `.env` ke alamat Caddy yang baru.
 
 ## Dokumen
 

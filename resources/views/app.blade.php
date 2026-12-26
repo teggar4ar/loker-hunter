@@ -8,7 +8,7 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-        @routes
+        @routes(nonce: Vite::cspNonce())
 
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
@@ -17,6 +17,6 @@
         </x-inertia::head>
     </head>
     <body>
-        <x-inertia::app />
+        <x-inertia-app />
     </body>
 </html>

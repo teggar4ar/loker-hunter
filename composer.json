@@ -15,6 +15,7 @@
         "laravel/fortify": "^1.45.0",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
+        "spatie/laravel-csp": "^3.33",
         "tightenco/ziggy": "^2.7"
     },
     "require-dev": {
