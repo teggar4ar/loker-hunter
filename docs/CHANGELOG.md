@@ -2,7 +2,7 @@
 
 Arsip riwayat perubahan dokumen dan keputusan arsitektur/desain. Dokumen aktif adalah `srs.md` (requirement) dan `sdd.md` (desain); riwayat di bawah tidak mengikat perilaku yang berlaku.
 
-- **Bagian 1** — SRS Lampiran D: catatan harmonisasi SRS v1.0–v2.0 (D.1–D.12).
+- **Bagian 1** — SRS Lampiran D: catatan harmonisasi SRS v1.0–v2.0 dan perubahan dokumen (D.1–D.13).
 - **Bagian 2** — SDD Lampiran A: log keputusan arsitektur lengkap E1–E46, termasuk keputusan yang kemudian digantikan.
 - **Bagian 3** — SDD Lampiran B: ringkasan perubahan SDD v0.4 dan v0.3.
 
@@ -235,6 +235,15 @@ Autentikasi diganti ke Fortify penuh + starter kit React resmi; lingkungan penge
 | 8 | **Keputusan pemilik: kolom password dan default Fortify.** Kolom hash password dinamai `users.password` (rename dari `password_hash`), mengikuti default Fortify `updatePasswords`; argon2id tetap dipakai. Angka throttle login Fortify dan jumlah/format kode pemulihan ditulis sebagai "mengikuti default Fortify" dan diverifikasi terhadap versi terpasang di M1. | SRS FR-AUTH-08, 09, 13, NFR-SEC-04, NFR-SEC-08; SDD §4.3, §6.2, §6.8, §9.3, §10.3 |
 | 9 | **Adapter, collector, backup, CSP, frontend, tes.** Adapter LLM: HTTP client Laravel (`Http::...`) + dua adapter sendiri (OpenAI-compatible, Anthropic-compatible), tanpa SDK vendor; `Http::fake` untuk tes. Parsing collector: `symfony/dom-crawler` + `symfony/css-selector`, `symfony/yaml` dengan pre-scan penolakan anchor/alias ekspansif, dokumen ganda, tag objek; ekstraksi teks bersih custom; tanpa HTMLPurifier. Backup/S3/age: custom `backup:run` dengan `mysqldump` + `age` CLI + `league/flysystem-aws-s3-v3`; retensi 7 harian + 4 mingguan; tanpa `spatie/laravel-backup`. CSP/header: `spatie/laravel-csp` (nonce per request) + nonce Vite; Caddy menambah HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`. Frontend: `@mui/material`, `@emotion/react`, `@emotion/styled`, `@mui/icons-material`; input tanggal/bulan native; form `useForm` Inertia; polling `setInterval` + `router.reload`; `ziggy-js`; tanpa MUI X, TanStack Query/SWR, Zod, QR JS (QR dari server SVG). Tes/dev: `pestphp/pest` + `pest-plugin-laravel`, `larastan/larastan`, `laravel/pint`; `vitest` + `jsdom` + `@testing-library/react` + `@testing-library/jest-dom` + `@testing-library/user-event`; `vite`, `@vitejs/plugin-react`, `laravel-vite-plugin`, `typescript`, `eslint`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-config-prettier`, `prettier`. | SDD §3.3, §3.8, §3.9, §3.11, §3.13, §5.5, §6.3, §7.3, §8.2 |
 | 10 | **Sinkronisasi rujukan versi.** SRS naik ke v2.0 dan SDD naik ke v0.11; `docs.yml` tidak diubah. Lampiran A: E7, E9, E16, E34, E50, E51, E58, E60 diperbarui; E47–E49, E52–E57, E59 tetap. | SRS header, §1.6; SDD header, §10.5, Lampiran A; CHANGELOG D.12 |
+
+**D.13 Perubahan SDD v0.12 (2026-12-26): adopsi tema UI template MUI**
+
+Keputusan pemilik; tanpa perubahan requirement (SRS tetap v2.0; NFR-UX-02 "UI minimal" tetap berlaku). Bila D.1–D.12 berbeda, D.13 hanya menambah, tidak menggantikan.
+
+| # | Keputusan | Requirement / bagian terdampak |
+|---|---|---|
+| 1 | **Tema template MUI sebagai tema tunggal (E61).** Seluruh UI web memakai tema `shared-theme` dari template getting-started Material UI v9.6.0: palet `brand` biru (hsl 210) plus `gray`/`green`/`orange`/`red`, tipografi Inter, radius 8, shadow kustom, dan kustomisasi komponen (inputs, data display, feedback, navigation, surfaces) persis template. Tema `createTheme` lama di entrypoint diganti; tidak ada tema kedua atau warna hardcode di sumber tema. Font Inter dimuat self-host lewat paket font — tanpa CDN dan tanpa perubahan CSP. Aplikasi light-only tanpa toggle mode gelap; skema warna gelap tetap tersedia di tema dan dibuka bila ada kebutuhan nyata. Teks UI tetap Bahasa Indonesia; struktur halaman template (dashboard, crud-dashboard, dsb.) tidak diadopsi — hanya temanya — dan MUI X tetap tidak dipakai. | NFR-UX-01–09 (tanpa perubahan); SDD §3.11, §10.5, Lampiran A E16/E61 |
+| 2 | **Sinkronisasi rujukan versi.** SRS tetap v2.0; SDD naik ke v0.12; keputusan baru E61. | SDD header; CHANGELOG D.13 |
 
 ---
 
