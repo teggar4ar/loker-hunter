@@ -71,7 +71,8 @@ export default function Setup({ passwordRules }: Props) {
                             passwordRules={passwordRules}
                             error={Boolean(errors.password)}
                             helperText={
-                                errors.password ?? 'Minimal 12 karakter'
+                                errors.password ??
+                                'Minimal 12 karakter: huruf besar, kecil, angka, dan simbol.'
                             }
                         />
 

@@ -3,8 +3,10 @@
 use App\Models\SetupCode;
 use App\Models\User;
 use App\Support\FixedWindowFailureLimiter;
+use Closure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function activeSetupCode(string $code = '0123456789abcdef0123456789abcdef'): SetupCode
@@ -279,6 +281,42 @@ test('setup limits by real client ip and ignores spoofed headers from outside th
         ->assertTooManyRequests();
 
     expect(User::query()->count())->toBe(0);
+});
+
+test('setup returns 404 when the active code is used before the transaction', function () {
+    $plain = '0123456789abcdef0123456789abcdef';
+    $code = activeSetupCode($plain);
+
+    Password::defaults(fn (): Password => Password::min(12)->rules([
+        function (string $attribute, mixed $value, Closure $fail): void {
+            SetupCode::query()->update(['used_at' => now()]);
+        },
+    ]));
+
+    $this->from(route('setup.show'))
+        ->post(route('setup.store'), setupPayload($plain))
+        ->assertNotFound();
+
+    expect(User::query()->count())->toBe(0);
+    expect($code->fresh()?->used_at)->not->toBeNull();
+});
+
+test('setup returns 404 when an active account appears before the transaction', function () {
+    $plain = '0123456789abcdef0123456789abcdef';
+    $code = activeSetupCode($plain);
+
+    Password::defaults(fn (): Password => Password::min(12)->rules([
+        function (string $attribute, mixed $value, Closure $fail): void {
+            User::factory()->create(['login_enabled' => true]);
+        },
+    ]));
+
+    $this->from(route('setup.show'))
+        ->post(route('setup.store'), setupPayload($plain))
+        ->assertNotFound();
+
+    expect(User::query()->count())->toBe(1);
+    expect($code->fresh()?->used_at)->toBeNull();
 });
 
 test('setup rejects a second request with the same code after the first succeeds', function () {
