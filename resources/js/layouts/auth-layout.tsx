@@ -15,7 +15,7 @@ export default function AuthLayout({
                 minHeight: '100vh',
                 display: 'flex',
                 alignItems: 'center',
-                bgcolor: 'grey.50',
+                bgcolor: 'background.default',
                 py: 6,
             }}
         >
@@ -31,7 +31,7 @@ export default function AuthLayout({
                     </Link>
                 </Box>
                 <Card>
-                    <CardContent sx={{ p: 4 }}>
+                    <CardContent>
                         <Typography
                             variant="h5"
                             component="h1"

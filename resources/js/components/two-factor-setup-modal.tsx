@@ -9,10 +9,13 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
+    FormControl,
+    FormHelperText,
+    FormLabel,
     IconButton,
     InputAdornment,
+    OutlinedInput,
     Stack,
-    TextField,
     Typography,
 } from '@mui/material';
 import { Form } from '@inertiajs/react';
@@ -81,15 +84,15 @@ function TwoFactorSetupStep({
                         or, enter the code manually
                     </Typography>
 
-                    <TextField
-                        fullWidth
-                        size="small"
-                        label="Setup key"
-                        value={manualSetupKey ?? ''}
-                        slotProps={{
-                            input: {
-                                readOnly: true,
-                                endAdornment: manualSetupKey ? (
+                    <FormControl fullWidth>
+                        <FormLabel htmlFor="setup_key">Setup key</FormLabel>
+                        <OutlinedInput
+                            id="setup_key"
+                            size="small"
+                            value={manualSetupKey ?? ''}
+                            readOnly
+                            endAdornment={
+                                manualSetupKey ? (
                                     <InputAdornment position="end">
                                         <IconButton
                                             aria-label="Copy setup key"
@@ -97,6 +100,7 @@ function TwoFactorSetupStep({
                                                 void copy(manualSetupKey)
                                             }
                                             edge="end"
+                                            size="small"
                                         >
                                             {copied ? (
                                                 <Check fontSize="small" />
@@ -109,10 +113,10 @@ function TwoFactorSetupStep({
                                     <InputAdornment position="end">
                                         <CircularProgress size={16} />
                                     </InputAdornment>
-                                ),
-                            },
-                        }}
-                    />
+                                )
+                            }
+                        />
+                    </FormControl>
                 </>
             )}
         </Stack>
@@ -146,27 +150,33 @@ function TwoFactorVerificationStep({
 
                 return (
                     <Stack spacing={2.5} sx={{ width: '100%' }}>
-                        <TextField
-                            id="otp"
-                            name="code"
-                            label="Authentication code"
-                            value={code}
-                            onChange={(event) =>
-                                setCode(sanitizeOtp(event.target.value))
-                            }
-                            disabled={processing}
-                            autoFocus
-                            error={Boolean(error)}
-                            helperText={error}
-                            slotProps={{
-                                htmlInput: {
-                                    inputMode: 'numeric',
-                                    pattern: '[0-9]*',
-                                    maxLength: OTP_MAX_LENGTH,
-                                    autoComplete: 'one-time-code',
-                                },
-                            }}
-                        />
+                        <FormControl fullWidth error={Boolean(error)}>
+                            <FormLabel htmlFor="otp">
+                                Authentication code
+                            </FormLabel>
+                            <OutlinedInput
+                                id="otp"
+                                name="code"
+                                value={code}
+                                onChange={(event) =>
+                                    setCode(sanitizeOtp(event.target.value))
+                                }
+                                disabled={processing}
+                                autoFocus
+                                error={Boolean(error)}
+                                slotProps={{
+                                    input: {
+                                        inputMode: 'numeric',
+                                        pattern: '[0-9]*',
+                                        maxLength: OTP_MAX_LENGTH,
+                                        autoComplete: 'one-time-code',
+                                    },
+                                }}
+                            />
+                            {error ? (
+                                <FormHelperText>{error}</FormHelperText>
+                            ) : null}
+                        </FormControl>
 
                         <Stack direction="row" spacing={2}>
                             <Button

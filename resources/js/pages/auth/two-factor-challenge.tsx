@@ -1,4 +1,12 @@
-import { Button, Stack, TextField, Typography } from '@mui/material';
+import {
+    Button,
+    FormControl,
+    FormHelperText,
+    FormLabel,
+    OutlinedInput,
+    Stack,
+    Typography,
+} from '@mui/material';
 import { Form, Head, setLayoutProps } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
@@ -54,40 +62,63 @@ export default function TwoFactorChallenge() {
                 {({ errors, processing, clearErrors }) => (
                     <Stack spacing={2.5}>
                         {showRecoveryInput ? (
-                            <TextField
-                                name="recovery_code"
-                                type="text"
-                                label="Recovery code"
-                                placeholder="Enter recovery code"
-                                autoFocus
-                                required
+                            <FormControl
+                                fullWidth
                                 error={Boolean(
                                     errors.code ?? errors.recovery_code,
                                 )}
-                                helperText={errors.code ?? errors.recovery_code}
-                            />
+                            >
+                                <FormLabel htmlFor="recovery_code">
+                                    Recovery code
+                                </FormLabel>
+                                <OutlinedInput
+                                    id="recovery_code"
+                                    name="recovery_code"
+                                    type="text"
+                                    placeholder="Enter recovery code"
+                                    autoFocus
+                                    required
+                                    error={Boolean(
+                                        errors.code ?? errors.recovery_code,
+                                    )}
+                                />
+                                {(errors.code ?? errors.recovery_code) ? (
+                                    <FormHelperText>
+                                        {errors.code ?? errors.recovery_code}
+                                    </FormHelperText>
+                                ) : null}
+                            </FormControl>
                         ) : (
-                            <TextField
-                                name="code"
-                                label="Authentication code"
-                                placeholder="000000"
-                                value={code}
-                                onChange={(event) =>
-                                    setCode(sanitizeOtp(event.target.value))
-                                }
-                                disabled={processing}
-                                autoFocus
-                                error={Boolean(errors.code)}
-                                helperText={errors.code}
-                                slotProps={{
-                                    htmlInput: {
-                                        inputMode: 'numeric',
-                                        pattern: '[0-9]*',
-                                        maxLength: OTP_MAX_LENGTH,
-                                        autoComplete: 'one-time-code',
-                                    },
-                                }}
-                            />
+                            <FormControl fullWidth error={Boolean(errors.code)}>
+                                <FormLabel htmlFor="code">
+                                    Authentication code
+                                </FormLabel>
+                                <OutlinedInput
+                                    id="code"
+                                    name="code"
+                                    placeholder="000000"
+                                    value={code}
+                                    onChange={(event) =>
+                                        setCode(sanitizeOtp(event.target.value))
+                                    }
+                                    disabled={processing}
+                                    autoFocus
+                                    error={Boolean(errors.code)}
+                                    slotProps={{
+                                        input: {
+                                            inputMode: 'numeric',
+                                            pattern: '[0-9]*',
+                                            maxLength: OTP_MAX_LENGTH,
+                                            autoComplete: 'one-time-code',
+                                        },
+                                    }}
+                                />
+                                {errors.code ? (
+                                    <FormHelperText>
+                                        {errors.code}
+                                    </FormHelperText>
+                                ) : null}
+                            </FormControl>
                         )}
 
                         <Button

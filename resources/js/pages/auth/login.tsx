@@ -1,4 +1,12 @@
-import { Alert, Button, Stack, TextField } from '@mui/material';
+import {
+    Alert,
+    Button,
+    FormControl,
+    FormHelperText,
+    FormLabel,
+    OutlinedInput,
+    Stack,
+} from '@mui/material';
 import { Form, Head } from '@inertiajs/react';
 import { route } from 'ziggy-js';
 import PasswordInput from '@/components/password-input';
@@ -25,18 +33,22 @@ export default function Login({ status }: Props) {
             >
                 {({ processing, errors }) => (
                     <Stack spacing={2.5}>
-                        <TextField
-                            id="email"
-                            type="email"
-                            name="email"
-                            label="Email address"
-                            required
-                            autoFocus
-                            autoComplete="email"
-                            placeholder="email@example.com"
-                            error={Boolean(errors.email)}
-                            helperText={errors.email}
-                        />
+                        <FormControl fullWidth error={Boolean(errors.email)}>
+                            <FormLabel htmlFor="email">Email address</FormLabel>
+                            <OutlinedInput
+                                id="email"
+                                type="email"
+                                name="email"
+                                required
+                                autoFocus
+                                autoComplete="email"
+                                placeholder="email@example.com"
+                                error={Boolean(errors.email)}
+                            />
+                            {errors.email ? (
+                                <FormHelperText>{errors.email}</FormHelperText>
+                            ) : null}
+                        </FormControl>
 
                         <PasswordInput
                             id="password"
