@@ -31,6 +31,7 @@ return new class extends Migration
      */
     public function down(): void
     {
+        // Destructive: drops current identity fields and restores legacy columns empty.
         Schema::table('users', function (Blueprint $table) {
             $table->string('name')->nullable();
             $table->string('email')->nullable();

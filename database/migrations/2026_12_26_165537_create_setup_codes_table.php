@@ -15,7 +15,7 @@ return new class extends Migration
         Schema::create('setup_codes', function (Blueprint $table) {
             $table->id();
             $table->string('code_hash', 64)->unique();
-            $table->string('purpose', 20);
+            $table->enum('purpose', ['create_account', 'reset']);
             $table->timestamp('created_at')->nullable();
             $table->timestamp('used_at')->nullable();
             $table->index(['purpose', 'used_at']);
