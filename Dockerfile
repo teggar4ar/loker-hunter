@@ -28,6 +28,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && chown app:app /app
 
 COPY --link --chmod=755 docker/healthcheck-web.sh /usr/local/bin/healthcheck-web.sh
+COPY --link --chmod=755 docker/entrypoint-web.sh /usr/local/bin/entrypoint-web.sh
+ENTRYPOINT ["/usr/local/bin/entrypoint-web.sh"]
+CMD ["php-fpm"]
 
 FROM base AS dev
 
