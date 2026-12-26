@@ -29,6 +29,9 @@ database/*.sqlite
 *.md
 docs
 tests
+phpunit.xml
+phpunit.ci.xml
+scripts
 boost.json
 opencode.jsonc
 .env

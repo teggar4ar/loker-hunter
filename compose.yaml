@@ -13,7 +13,7 @@ services:
             target: caddy
             args:
                 VITE_APP_NAME: ${APP_NAME:-Laravel}
-        image: loker-hunter-caddy:local
+        image: ghcr.io/teggar4ar/loker-hunter-caddy:${TAG:-local}
         ports:
             - '80:80'
             - '443:443'
@@ -45,7 +45,7 @@ services:
 
     web:
         build: *app-build
-        image: loker-hunter-app:local
+        image: ghcr.io/teggar4ar/loker-hunter-app:${TAG:-local}
         env_file: .env
         expose:
             - '9000'
@@ -63,7 +63,7 @@ services:
 
     worker:
         build: *app-build
-        image: loker-hunter-app:local
+        image: ghcr.io/teggar4ar/loker-hunter-app:${TAG:-local}
         command: ['php', 'artisan', 'queue:work', '--sleep=3', '--tries=1']
         env_file: .env
         depends_on:
@@ -74,7 +74,7 @@ services:
 
     collector:
         build: *app-build
-        image: loker-hunter-app:local
+        image: ghcr.io/teggar4ar/loker-hunter-app:${TAG:-local}
         command:
             [
                 'php',

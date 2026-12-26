@@ -94,3 +94,33 @@ jobs:
 
       - name: Check bundle budget
         run: pnpm run check:bundle
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - name: Audit Composer dependencies
+        # Fail on high/critical advisories per SDD §6.10; lower severities are informational.
+        run: composer audit --locked --no-interaction --ignore-severity=low --ignore-severity=medium
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+      - name: Audit JS dependencies
+        run: pnpm audit --audit-level high
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'

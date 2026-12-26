@@ -183,15 +183,23 @@ semua perintah produksi dengan `-f compose.yaml`.
     APP_KEY=base64:...
     DB_PASSWORD=<kata-sandi-kuat>
     DB_ROOT_PASSWORD=<kata-sandi-root-kuat>
+    TAG=<versi-rilis>
     ```
 
     `APP_KEY` dibuat sekali dengan `echo "base64:$(openssl rand -base64 32)"`
     dan disimpan di password manager; kehilangan kunci ini membuat rahasia di
     database tidak terbaca.
 
-    `APP_NAME` ikut dikompilasi ke aset frontend saat build. Tetapkan nilainya
-    sebelum build; bila diubah setelahnya, bangun ulang image dengan
-    `docker compose -f compose.yaml build`.
+    `APP_NAME` ikut dikompilasi ke aset frontend saat build; image GHCR
+    dikompilasi dengan `Loker Hunter`. Bila `APP_NAME` diubah, bangun ulang
+    image dari sumber dengan `docker compose -f compose.yaml build`.
+    `TAG` memilih tag image GHCR: rilis memakai versi `X.Y.Z` dari tag Git
+    `vX.Y.Z` (misalnya `TAG=0.1.0`); push ke `master` menghasilkan
+    `sha-<short>` dan bukan rilis. Image tersedia di
+    `ghcr.io/teggar4ar/loker-hunter-app` dan
+    `ghcr.io/teggar4ar/loker-hunter-caddy` (publik, tanpa token baca). Deploy
+    tetap manual: image ditarik dan dinyalakan oleh pemilik, tanpa deploy
+    otomatis.
 
     Ganti juga nilai dev lain dari `.env.example` (misalnya `LOG_LEVEL` dan
     pengaturan email).
@@ -204,12 +212,14 @@ semua perintah produksi dengan `-f compose.yaml`.
 
 Dari root direktori deploy:
 
-1. Bangun image app dan Caddy dari sumber (sementara; tarik image GHCR
-   menyusul di Issue #4):
+1. Tarik image app dan Caddy dari GHCR:
 
     ```bash
-    docker compose -f compose.yaml build
+    docker compose -f compose.yaml pull
     ```
+
+    Alternatif tanpa GHCR: bangun dari sumber dengan
+    `TAG=local docker compose -f compose.yaml build`.
 
 2. Nyalakan database dan tunggu sehat:
 
@@ -242,9 +252,9 @@ Dari root direktori deploy:
 ### Deploy versi baru
 
 1. Backup database bila rilis membawa migrasi.
-2. Bangun image baru dengan `docker compose -f compose.yaml build`, atau tarik
-   image GHCR dengan `docker compose -f compose.yaml pull` setelah tersedia di
-   Issue #4.
+2. Ubah `TAG` di `.env` ke versi rilis baru, lalu tarik image GHCR:
+   `docker compose -f compose.yaml pull` (atau bangun dari sumber dengan
+   `TAG=local docker compose -f compose.yaml build`).
 3. Jalankan migrasi:
    `docker compose -f compose.yaml run --rm web php artisan migrate --force`.
 4. Nyalakan ulang layanan: `docker compose -f compose.yaml up -d --wait`.
