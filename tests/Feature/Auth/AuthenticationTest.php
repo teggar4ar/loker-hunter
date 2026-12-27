@@ -1,17 +1,14 @@
 <?php
 
 use App\Models\User;
-use Illuminate\Session\DatabaseSessionHandler;
-use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 
-function useDatabaseSessionDriver(): void
+function forgetSessionBetweenRequests(): void
 {
-    config(['session.driver' => 'database']);
-    app()->forgetInstance('session');
+    Auth::forgetGuards();
+    app('session')->forgetDrivers();
     app()->forgetInstance('session.store');
 }
 
@@ -21,21 +18,26 @@ test('login screen can be rendered', function () {
     $response->assertOk();
 });
 
-test('login screen exposes only a safe relative next path', function () {
+test('login screen exposes a safe relative next path', function () {
     $this->get(route('login', ['next' => '/settings/security']))
         ->assertInertia(fn (Assert $page) => $page
             ->component('auth/login')
             ->where('next', '/settings/security'),
         );
-
-    foreach (['https://evil.example/x', '//evil.example/x', 'dashboard'] as $next) {
-        $this->get(route('login', ['next' => $next]))
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('auth/login')
-                ->where('next', ''),
-            );
-    }
 });
+
+test('login screen drops unsafe next paths', function (string $next) {
+    $this->get(route('login', ['next' => $next]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/login')
+            ->where('next', ''),
+        );
+})->with([
+    'absolute http' => 'http://evil.example/x',
+    'absolute https' => 'https://evil.example/x',
+    'protocol relative' => '//evil.example/x',
+    'no leading slash' => 'dashboard',
+]);
 
 test('users can authenticate using the login screen', function () {
     $user = User::factory()->create();
@@ -49,7 +51,7 @@ test('users can authenticate using the login screen', function () {
     $response->assertRedirect(route('dashboard', absolute: false));
 });
 
-test('login accepts a case-insensitive username and trims surrounding spaces', function () {
+test('login accepts a case-insensitive username with surrounding spaces', function () {
     $user = User::factory()->create(['username' => 'pemilik']);
 
     $response = $this->post(route('login.store'), [
@@ -94,24 +96,44 @@ test('login ignores unsafe next paths', function (string $next) {
     'control character' => "/dashboard\r\nSet-Cookie: x=1",
 ]);
 
-test('login failures do not reveal whether the account exists or is active', function () {
-    $active = User::factory()->create();
-    $inactive = User::factory()->create(['login_enabled' => false]);
+test('login failures do not reveal whether the account exists', function () {
+    $this->from(route('login'))
+        ->post(route('login.store'), [
+            'username' => 'missing-user',
+            'password' => 'password',
+        ])
+        ->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['username' => trans('auth.failed')]);
 
-    $attempts = [
-        ['username' => 'missing-user', 'password' => 'password'],
-        ['username' => $active->username, 'password' => 'wrong-password'],
-        ['username' => $inactive->username, 'password' => 'password'],
-    ];
+    $this->assertGuest();
+});
 
-    foreach ($attempts as $credentials) {
-        $this->from(route('login'))
-            ->post(route('login.store'), $credentials)
-            ->assertRedirect(route('login'))
-            ->assertSessionHasErrors(['username' => trans('auth.failed')]);
+test('login failures do not reveal whether the account is inactive', function () {
+    $user = User::factory()->create(['login_enabled' => false]);
 
-        $this->assertGuest();
-    }
+    $this->from(route('login'))
+        ->post(route('login.store'), [
+            'username' => $user->username,
+            'password' => 'password',
+        ])
+        ->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['username' => trans('auth.failed')]);
+
+    $this->assertGuest();
+});
+
+test('login failures do not reveal whether the password is wrong', function () {
+    $user = User::factory()->create();
+
+    $this->from(route('login'))
+        ->post(route('login.store'), [
+            'username' => $user->username,
+            'password' => 'wrong-password',
+        ])
+        ->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['username' => trans('auth.failed')]);
+
+    $this->assertGuest();
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function () {
@@ -137,12 +159,7 @@ test('users with two factor enabled are redirected to two factor challenge', fun
 test('users with an unconfirmed two factor secret log in directly', function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
 
-    $user = User::factory()->create();
-    $user->forceFill([
-        'two_factor_secret' => encrypt('secret'),
-        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
-        'two_factor_confirmed_at' => null,
-    ])->save();
+    $user = User::factory()->withTwoFactor(confirmed: false)->create();
 
     $response = $this->post(route('login.store'), [
         'username' => $user->username,
@@ -170,7 +187,6 @@ test('remember me input is ignored', function () {
 });
 
 test('password login creates a database session', function () {
-    useDatabaseSessionDriver();
     $user = User::factory()->create();
 
     $response = $this->post(route('login.store'), [
@@ -183,12 +199,7 @@ test('password login creates a database session', function () {
     $this->assertDatabaseHas('sessions', ['user_id' => $user->id]);
 });
 
-test('session cookie is http only secure lax and lasts thirty days', function () {
-    config([
-        'session.secure' => true,
-        'session.http_only' => true,
-        'session.same_site' => 'lax',
-    ]);
+test('login sets a secure http-only lax session cookie lasting thirty days', function () {
     $this->freezeTime();
     $user = User::factory()->create();
 
@@ -208,44 +219,49 @@ test('session cookie is http only secure lax and lasts thirty days', function ()
 
 test('database sessions slide on activity and expire after thirty idle days', function () {
     $this->freezeTime();
-    $minutes = (int) config('session.lifetime');
-    $sessionId = str_repeat('a', 40);
-
-    $handler = new DatabaseSessionHandler(DB::connection(), 'sessions', $minutes, app());
-    $store = new Store('sliding-session', $handler, $sessionId);
-    $store->start();
-    $store->put('auth', 'user');
-    $store->save();
-
-    expect(DB::table('sessions')->where('id', $sessionId)->value('last_activity'))
-        ->toBe(now()->getTimestamp());
-
-    $this->travel(29)->days();
-
-    $handler = new DatabaseSessionHandler(DB::connection(), 'sessions', $minutes, app());
-    $store = new Store('sliding-session', $handler, $sessionId);
-    $store->start();
-    expect($store->get('auth'))->toBe('user');
-    $store->save();
-    expect(DB::table('sessions')->where('id', $sessionId)->value('last_activity'))
-        ->toBe(now()->getTimestamp());
-
-    $this->travel(31)->days();
-
-    $handler = new DatabaseSessionHandler(DB::connection(), 'sessions', $minutes, app());
-    $store = new Store('sliding-session', $handler, $sessionId);
-    $store->start();
-    expect($store->get('auth'))->toBeNull();
-});
-
-test('users can not authenticate with invalid password', function () {
     $user = User::factory()->create();
 
-    $this->post(route('login.store'), [
+    $login = $this->post(route('login.store'), [
         'username' => $user->username,
-        'password' => 'wrong-password',
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
+
+    $sessionId = $login->getCookie(config('session.cookie'))?->getValue();
+    expect($sessionId)->toBeString();
+    $this->assertDatabaseHas('sessions', [
+        'id' => $sessionId,
+        'user_id' => $user->id,
+        'last_activity' => now()->getTimestamp(),
     ]);
 
+    forgetSessionBetweenRequests();
+    $this->travel(29)->days();
+
+    $this->withCookie(config('session.cookie'), $sessionId)
+        ->get(route('dashboard'))
+        ->assertOk();
+    $this->assertDatabaseHas('sessions', [
+        'id' => $sessionId,
+        'last_activity' => now()->getTimestamp(),
+    ]);
+
+    forgetSessionBetweenRequests();
+    $this->travel(2)->days();
+
+    $this->withCookie(config('session.cookie'), $sessionId)
+        ->get(route('dashboard'))
+        ->assertOk();
+    $this->assertDatabaseHas('sessions', [
+        'id' => $sessionId,
+        'last_activity' => now()->getTimestamp(),
+    ]);
+
+    forgetSessionBetweenRequests();
+    $this->travel(31)->days();
+
+    $this->withCookie(config('session.cookie'), $sessionId)
+        ->get(route('dashboard'))
+        ->assertRedirect(route('login'));
     $this->assertGuest();
 });
 
@@ -259,7 +275,6 @@ test('users can logout', function () {
 });
 
 test('logout deletes the authenticated database session', function () {
-    useDatabaseSessionDriver();
     $user = User::factory()->create();
 
     $login = $this->post(route('login.store'), [
@@ -278,7 +293,7 @@ test('logout deletes the authenticated database session', function () {
 
     $this->assertGuest();
     $this->assertDatabaseMissing('sessions', ['id' => $sessionId]);
-    expect(DB::table('sessions')->where('user_id', $user->id)->exists())->toBeFalse();
+    $this->assertDatabaseMissing('sessions', ['user_id' => $user->id]);
 });
 
 test('login uses fortify default throttle of five failures per minute', function () {
@@ -294,7 +309,7 @@ test('login uses fortify default throttle of five failures per minute', function
 
     $this->from(route('login'))
         ->post(route('login.store'), [
-            'username' => $user->username,
+            'username' => '  '.strtoupper($user->username).'  ',
             'password' => 'password',
         ])
         ->assertRedirect(route('login'))

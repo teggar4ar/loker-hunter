@@ -58,7 +58,7 @@ class FortifyServiceProvider extends ServiceProvider
             }
 
             $user = User::query()
-                ->where('username', Str::lower(trim($username)))
+                ->where('username', Str::lower($username))
                 ->first();
 
             if (! $user instanceof User || ! $user->login_enabled) {
@@ -75,11 +75,9 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureViews(): void
     {
         Fortify::loginView(function (Request $request) {
-            $next = $request->query('next');
-
             return Inertia::render('auth/login', [
                 'status' => $request->session()->get('status'),
-                'next' => is_string($next) ? SafeNextPath::resolve($next, '') : '',
+                'next' => SafeNextPath::resolveOrEmpty($request->query('next')),
             ]);
         });
 

@@ -13,6 +13,15 @@ test('accepts same-origin relative paths', function (string $next) {
     '/path/with:colon',
 ]);
 
+test('resolves only string next values', function (mixed $next, string $expected) {
+    expect(SafeNextPath::resolveOrEmpty($next))->toBe($expected);
+})->with([
+    'safe string' => ['/dashboard', '/dashboard'],
+    'unsafe string' => ['https://evil.example', ''],
+    'null' => [null, ''],
+    'array' => [['/dashboard'], ''],
+]);
+
 test('falls back to the provided default for unsafe values', function (string $next) {
     expect(SafeNextPath::resolve($next, '/dashboard'))->toBe('/dashboard');
 })->with([

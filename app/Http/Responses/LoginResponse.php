@@ -20,8 +20,7 @@ class LoginResponse implements LoginResponseContract
             return response()->json(['two_factor' => false]);
         }
 
-        $next = $request->input('next');
-        $safeNext = is_string($next) ? SafeNextPath::resolve($next, '') : '';
+        $safeNext = SafeNextPath::resolveOrEmpty($request->input('next'));
 
         if ($safeNext !== '') {
             return redirect()->to($safeNext);

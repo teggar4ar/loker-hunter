@@ -4,6 +4,11 @@ namespace App\Support;
 
 final class SafeNextPath
 {
+    public static function resolveOrEmpty(mixed $next): string
+    {
+        return is_string($next) ? self::resolve($next, '') : '';
+    }
+
     public static function resolve(string $next, string $default): string
     {
         if ($next === '' || ! str_starts_with($next, '/') || str_starts_with($next, '//')) {

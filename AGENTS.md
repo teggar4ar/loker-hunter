@@ -14,12 +14,12 @@
 - Full gate: `composer ci:check` — frontend lint/typecheck/test/build + backend `composer test`.
 - Focused Pest: `php artisan test tests/Feature/DashboardTest.php` or `php artisan test --filter=<name>`.
 - Frontend: `pnpm lint` (ESLint + Prettier check), `pnpm fix`, `pnpm typecheck` (`tsc --noEmit`), `pnpm test` (Vitest); build with `pnpm build`.
-- Pest Feature tests auto-use `RefreshDatabase`; `phpunit.xml` sets sqlite `:memory:`, array cache/session, sync queue, array mail.
+- Pest Feature tests auto-use `RefreshDatabase`; `phpunit.xml` uses sqlite `:memory:` with database sessions, array cache, sync queue, and array mail.
 
 ## Quirks
 
 - Frontend uses Material UI and `ziggy-js`; Wayfinder, Tailwind, and shadcn components were removed.
-- Fortify enabled features: `twoFactorAuthentication` (confirm + confirmPassword) and `updatePasswords`; login uses email. Only login, confirm-password, two-factor-challenge, dashboard, welcome, and security settings pages exist.
+- Fortify enabled features: `twoFactorAuthentication` (confirm + confirmPassword) and `updatePasswords`; login uses username. Only login, setup, confirm-password, two-factor-challenge, dashboard, welcome, and security settings pages exist.
 - Frontend toolchain is `vite-plus` (`vp` in `vite.config.ts`) for dev/build, not plain Vite; lint/format use ESLint flat (type-aware) + Prettier.
 - Formatting: Pint preset `laravel`; frontend 4 spaces, single quotes, semicolons, print width 80. TS is strict with `noUncheckedIndexedAccess` and `noUnusedLocals`.
 - `boost.json` enables Laravel Boost local tools/skills.
