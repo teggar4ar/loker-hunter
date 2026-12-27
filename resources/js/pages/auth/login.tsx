@@ -13,12 +13,13 @@ import PasswordInput from '@/components/password-input';
 
 type Props = {
     status?: string;
+    next?: string;
 };
 
-export default function Login({ status }: Props) {
+export default function Login({ status, next }: Props) {
     return (
         <>
-            <Head title="Log in" />
+            <Head title="Masuk" />
 
             {status ? (
                 <Alert severity="success" sx={{ mb: 2 }}>
@@ -33,6 +34,10 @@ export default function Login({ status }: Props) {
             >
                 {({ processing, errors }) => (
                     <Stack spacing={2.5}>
+                        {next ? (
+                            <input type="hidden" name="next" value={next} />
+                        ) : null}
+
                         <FormControl fullWidth error={Boolean(errors.username)}>
                             <FormLabel htmlFor="username">Username</FormLabel>
                             <OutlinedInput
@@ -42,7 +47,7 @@ export default function Login({ status }: Props) {
                                 required
                                 autoFocus
                                 autoComplete="username"
-                                placeholder="username"
+                                placeholder="Masukkan username"
                                 error={Boolean(errors.username)}
                             />
                             {errors.username ? (
@@ -58,7 +63,7 @@ export default function Login({ status }: Props) {
                             label="Password"
                             required
                             autoComplete="current-password"
-                            placeholder="Password"
+                            placeholder="Masukkan password"
                             error={Boolean(errors.password)}
                             helperText={errors.password}
                         />
@@ -70,7 +75,7 @@ export default function Login({ status }: Props) {
                             disabled={processing}
                             data-test="login-button"
                         >
-                            Log in
+                            Masuk
                         </Button>
                     </Stack>
                 )}
@@ -80,6 +85,6 @@ export default function Login({ status }: Props) {
 }
 
 Login.layout = {
-    title: 'Log in to your account',
-    description: 'Enter your username and password below to log in',
+    title: 'Masuk ke akun Anda',
+    description: 'Masukkan username dan password untuk melanjutkan.',
 };

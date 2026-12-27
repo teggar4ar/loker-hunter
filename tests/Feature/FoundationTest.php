@@ -4,6 +4,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
+use Laravel\Fortify\Fortify;
 
 test('fortify features match requirements', function () {
     expect(Features::enabled(Features::updatePasswords()))->toBeTrue();
@@ -16,6 +17,13 @@ test('fortify features match requirements', function () {
     expect(Features::enabled(Features::emailVerification()))->toBeFalse();
     expect(Features::enabled(Features::updateProfileInformation()))->toBeFalse();
     expect(Features::enabled(Features::passkeys()))->toBeFalse();
+});
+
+test('fortify authenticates with a lowercase username field', function () {
+    expect(Fortify::username())->toBe('username');
+    expect(config('fortify.lowercase_usernames'))->toBeTrue();
+    expect(config('fortify.home'))->toBe('/dashboard');
+    expect(config('fortify.limiters.login'))->toBeNull();
 });
 
 test('password hashing uses argon2id', function () {

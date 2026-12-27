@@ -4,13 +4,19 @@ namespace App\Providers;
 
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Http\Responses\FailedTwoFactorLoginResponse as AppFailedTwoFactorLoginResponse;
+use App\Http\Responses\LoginResponse as AppLoginResponse;
 use App\Http\Responses\PasswordUpdateResponse as AppPasswordUpdateResponse;
+use App\Models\User;
+use App\Support\SafeNextPath;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
+use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Contracts\PasswordUpdateResponse;
 use Laravel\Fortify\Fortify;
 
@@ -23,6 +29,7 @@ class FortifyServiceProvider extends ServiceProvider
     {
         $this->app->singleton(PasswordUpdateResponse::class, AppPasswordUpdateResponse::class);
         $this->app->singleton(FailedTwoFactorLoginResponse::class, AppFailedTwoFactorLoginResponse::class);
+        $this->app->singleton(LoginResponse::class, AppLoginResponse::class);
     }
 
     /**
@@ -41,6 +48,25 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureActions(): void
     {
         Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);
+
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $username = $request->input(Fortify::username());
+            $password = $request->input('password');
+
+            if (! is_string($username) || ! is_string($password)) {
+                return null;
+            }
+
+            $user = User::query()
+                ->where('username', Str::lower(trim($username)))
+                ->first();
+
+            if (! $user instanceof User || ! $user->login_enabled) {
+                return null;
+            }
+
+            return Hash::check($password, $user->password) ? $user : null;
+        });
     }
 
     /**
@@ -48,9 +74,14 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureViews(): void
     {
-        Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
-            'status' => $request->session()->get('status'),
-        ]));
+        Fortify::loginView(function (Request $request) {
+            $next = $request->query('next');
+
+            return Inertia::render('auth/login', [
+                'status' => $request->session()->get('status'),
+                'next' => is_string($next) ? SafeNextPath::resolve($next, '') : '',
+            ]);
+        });
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge'));
 
