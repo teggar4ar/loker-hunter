@@ -16,6 +16,10 @@ class LoginResponse implements LoginResponseContract
      */
     public function toResponse($request): mixed
     {
+        if ($request->hasSession()) {
+            $request->session()->forget('login.next');
+        }
+
         if ($request->wantsJson()) {
             return response()->json(['two_factor' => false]);
         }

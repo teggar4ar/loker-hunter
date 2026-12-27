@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 
@@ -156,6 +157,32 @@ test('users with two factor enabled are redirected to two factor challenge', fun
     $this->assertGuest();
 });
 
+test('two factor login preserves a safe next path', function () {
+    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
+
+    Features::twoFactorAuthentication([
+        'confirm' => true,
+        'confirmPassword' => true,
+    ]);
+
+    $user = User::factory()->withTwoFactor()->create();
+
+    $this->post(route('login'), [
+        'username' => $user->username,
+        'password' => 'password',
+        'next' => '/settings/security',
+    ])
+        ->assertRedirect(route('two-factor.login'))
+        ->assertSessionHas('login.id', $user->id)
+        ->assertSessionHas('login.next', '/settings/security');
+
+    $this->post(route('two-factor.login.store'), [
+        'recovery_code' => 'recovery-code-1',
+    ])->assertRedirect('/settings/security');
+
+    $this->assertAuthenticatedAs($user);
+});
+
 test('users with an unconfirmed two factor secret log in directly', function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
 
@@ -270,8 +297,21 @@ test('users can logout', function () {
 
     $response = $this->actingAs($user)->post(route('logout'));
 
-    $response->assertRedirect(route('home'));
+    $response->assertRedirect(route('login'));
     $this->assertGuest();
+});
+
+test('login after logout lands on dashboard', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->post(route('logout'))
+        ->assertRedirect(route('login'));
+
+    $this->post(route('login.store'), [
+        'username' => $user->username,
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
 });
 
 test('logout deletes the authenticated database session', function () {
@@ -289,11 +329,29 @@ test('logout deletes the authenticated database session', function () {
     $this->withCookie(config('session.cookie'), $sessionId)
         ->withHeader('X-CSRF-TOKEN', $this->app['session']->token())
         ->post(route('logout'))
-        ->assertRedirect(route('home'));
+        ->assertRedirect(route('login'));
 
     $this->assertGuest();
     $this->assertDatabaseMissing('sessions', ['id' => $sessionId]);
     $this->assertDatabaseMissing('sessions', ['user_id' => $user->id]);
+});
+
+test('login rehashes a password with outdated hashing options', function () {
+    $user = User::factory()->create();
+    $oldHash = $user->password;
+
+    config(['hashing.argon.time' => 5]);
+    app('hash')->forgetDrivers();
+
+    $this->post(route('login.store'), [
+        'username' => $user->username,
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
+
+    $user->refresh();
+
+    expect($user->password)->not->toBe($oldHash)
+        ->and(Hash::check('password', $user->password))->toBeTrue();
 });
 
 test('login uses fortify default throttle of five failures per minute', function () {

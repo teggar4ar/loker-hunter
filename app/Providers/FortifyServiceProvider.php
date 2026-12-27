@@ -6,6 +6,7 @@ use App\Actions\Fortify\UpdateUserPassword;
 use App\Http\Responses\FailedTwoFactorLoginResponse as AppFailedTwoFactorLoginResponse;
 use App\Http\Responses\LoginResponse as AppLoginResponse;
 use App\Http\Responses\PasswordUpdateResponse as AppPasswordUpdateResponse;
+use App\Http\Responses\TwoFactorLoginResponse as AppTwoFactorLoginResponse;
 use App\Models\User;
 use App\Support\SafeNextPath;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -13,11 +14,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Contracts\PasswordUpdateResponse;
+use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -30,6 +31,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(PasswordUpdateResponse::class, AppPasswordUpdateResponse::class);
         $this->app->singleton(FailedTwoFactorLoginResponse::class, AppFailedTwoFactorLoginResponse::class);
         $this->app->singleton(LoginResponse::class, AppLoginResponse::class);
+        $this->app->singleton(TwoFactorLoginResponse::class, AppTwoFactorLoginResponse::class);
     }
 
     /**
@@ -58,14 +60,32 @@ class FortifyServiceProvider extends ServiceProvider
             }
 
             $user = User::query()
-                ->where('username', Str::lower($username))
+                ->where('username', $username)
                 ->first();
 
             if (! $user instanceof User || ! $user->login_enabled) {
                 return null;
             }
 
-            return Hash::check($password, $user->password) ? $user : null;
+            if (! Hash::check($password, $user->password)) {
+                return null;
+            }
+
+            if (config('hashing.rehash_on_login', true) && Hash::needsRehash($user->password)) {
+                $user->forceFill(['password' => $password])->save();
+            }
+
+            if ($request->hasSession()) {
+                $safeNext = SafeNextPath::resolveOrEmpty($request->input('next'));
+
+                if ($safeNext !== '') {
+                    $request->session()->put('login.next', $safeNext);
+                } else {
+                    $request->session()->forget('login.next');
+                }
+            }
+
+            return $user;
         });
     }
 
