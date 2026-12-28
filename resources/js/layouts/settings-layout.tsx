@@ -49,7 +49,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         </ListItemButton>
                     </List>
                 </Paper>
-                <Box>{children}</Box>
+                <Box sx={{ minWidth: 0 }}>{children}</Box>
             </Box>
         </Box>
     );
