@@ -35,7 +35,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         Daftar
                     </Button>
                     <Button
-                        onClick={() => router.visit(route('security.edit'))}
+                        onClick={() => router.visit(route('settings.index'))}
                     >
                         Pengaturan
                     </Button>

@@ -131,6 +131,20 @@ describe('update', function () {
         expect($version->rules_hash)->toBe($snapshot->rulesHash);
     });
 
+    test('shares saved status flash with the next page visit', function () {
+        $user = User::factory()->create();
+        $this->actingAs($user)
+            ->from(route('settings.operational.edit'))
+            ->put(route('settings.operational.update'), [
+                SettingDefinitions::KEY_AI_DAILY_CAP => '50',
+            ])
+            ->assertSessionHasNoErrors();
+        $this->get(route('settings.operational.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('flash.status', 'Setelan operasional disimpan.'),
+            );
+    });
+
     test('saving a value equal to its default removes the override and writes one version', function () {
         $user = User::factory()->create();
         Setting::factory()->create(['key' => SettingDefinitions::KEY_AI_DAILY_CAP, 'value' => 50]);

@@ -51,7 +51,7 @@ vi.mock('ziggy-js', () => {
     const paths: Record<string, string> = {
         home: '/',
         logout: '/logout',
-        'security.edit': '/settings/security',
+        'settings.index': '/settings',
     };
 
     return {
@@ -77,12 +77,17 @@ describe('AppLayout', () => {
         expect(html).toContain('pemilik');
 
         const daftar = buttons.find((button) => button.label === 'Daftar');
+        const pengaturan = buttons.find(
+            (button) => button.label === 'Pengaturan',
+        );
         const keluar = buttons.find((button) => button.label === 'Keluar');
 
         daftar?.onClick?.();
+        pengaturan?.onClick?.();
         keluar?.onClick?.();
 
         expect(mocks.visit).toHaveBeenCalledWith('/');
+        expect(mocks.visit).toHaveBeenCalledWith('/settings');
         expect(mocks.post).toHaveBeenCalledWith('/logout');
     });
 });

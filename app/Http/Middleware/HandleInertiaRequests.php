@@ -37,6 +37,9 @@ class HandleInertiaRequests extends Middleware
                     'username' => $user->username,
                 ] : null,
             ],
+            'flash' => [
+                'status' => fn () => $request->session()->get('status'),
+            ],
         ];
     }
 }
