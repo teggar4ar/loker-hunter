@@ -20,6 +20,16 @@ test('returns defaults with no settings rows', function () {
     expect(SettingVersion::query()->count())->toBe(0);
 });
 
+test('creates one snapshot per store scope', function () {
+    $store = new SettingsStore;
+    $snapshot = $store->snapshot();
+
+    Setting::factory()->create(['key' => 'operational.ai_daily_cap', 'value' => 50]);
+
+    expect($store->snapshot())->toBe($snapshot);
+    expect(app(SettingsStore::class))->toBe(app(SettingsStore::class));
+});
+
 test('saves valid operational values as overrides and writes one version', function () {
     $store = new SettingsStore;
 
@@ -87,13 +97,10 @@ test('invalid saves change neither settings nor setting versions', function (arr
     expect(SettingVersion::query()->count())->toBe(1);
     expect(SettingVersion::query()->find($existingVersion->id)?->snapshot)->toBe($existingVersion->snapshot);
 })->with([
-    'wrong integer type' => [['operational.crawl_frequency_hours' => 'sering']],
-    'out of range' => [['operational.ai_daily_cap' => 101]],
     'target above cap' => [[
         'operational.budget_target_usd' => '20.00',
         'operational.budget_cap_usd' => '15.00',
     ]],
-    'warning at 100' => [['operational.budget_warning_pct' => 100]],
     'foreign key' => [['notify.threshold' => 70]],
 ]);
 

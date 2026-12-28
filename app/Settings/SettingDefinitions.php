@@ -26,61 +26,79 @@ final class SettingDefinitions
 {
     public const SECTION_OPERATIONAL = 'operational';
 
+    public const TYPE_INTEGER = 'integer';
+
+    public const TYPE_DECIMAL = 'decimal';
+
+    public const RELATION_LTE = 'lte';
+
+    public const RELATION_LT = 'lt';
+
+    public const KEY_CRAWL_FREQUENCY_HOURS = 'operational.crawl_frequency_hours';
+
+    public const KEY_AI_DAILY_CAP = 'operational.ai_daily_cap';
+
+    public const KEY_BUDGET_TARGET_USD = 'operational.budget_target_usd';
+
+    public const KEY_BUDGET_CAP_USD = 'operational.budget_cap_usd';
+
+    public const KEY_BUDGET_WARNING_PCT = 'operational.budget_warning_pct';
+
     /**
      * @return array<string, SettingDefinition>
      */
     public static function definitions(): array
     {
         return [
-            'operational.crawl_frequency_hours' => [
-                'key' => 'operational.crawl_frequency_hours',
+            self::KEY_CRAWL_FREQUENCY_HOURS => [
+                'key' => self::KEY_CRAWL_FREQUENCY_HOURS,
                 'section' => self::SECTION_OPERATIONAL,
                 'level' => 'M',
-                'type' => 'integer',
+                'type' => self::TYPE_INTEGER,
                 'default' => 6,
                 'min' => 1,
                 'max' => 24,
                 'label' => 'Frekuensi cek crawl',
                 'unit' => 'jam',
             ],
-            'operational.ai_daily_cap' => [
-                'key' => 'operational.ai_daily_cap',
+            self::KEY_AI_DAILY_CAP => [
+                'key' => self::KEY_AI_DAILY_CAP,
                 'section' => self::SECTION_OPERATIONAL,
                 'level' => 'M',
-                'type' => 'integer',
+                'type' => self::TYPE_INTEGER,
                 'default' => 100,
                 'min' => 1,
                 'max' => 100,
                 'label' => 'Kuota AI harian',
                 'unit' => 'lowongan/hari',
             ],
-            'operational.budget_target_usd' => [
-                'key' => 'operational.budget_target_usd',
+            self::KEY_BUDGET_TARGET_USD => [
+                'key' => self::KEY_BUDGET_TARGET_USD,
                 'section' => self::SECTION_OPERATIONAL,
                 'level' => 'M',
-                'type' => 'decimal',
+                'type' => self::TYPE_DECIMAL,
                 'default' => '10.00',
                 'min' => '0.01',
                 'max' => '1000.00',
                 'label' => 'Target biaya bulanan',
                 'unit' => 'USD/bulan',
             ],
-            'operational.budget_cap_usd' => [
-                'key' => 'operational.budget_cap_usd',
+            self::KEY_BUDGET_CAP_USD => [
+                'key' => self::KEY_BUDGET_CAP_USD,
                 'section' => self::SECTION_OPERATIONAL,
                 'level' => 'M',
-                'type' => 'decimal',
+                'type' => self::TYPE_DECIMAL,
                 'default' => '15.00',
                 'min' => '0.01',
                 'max' => '1000.00',
                 'label' => 'Cap biaya bulanan',
                 'unit' => 'USD/bulan',
             ],
-            'operational.budget_warning_pct' => [
-                'key' => 'operational.budget_warning_pct',
+            self::KEY_BUDGET_WARNING_PCT => [
+                'key' => self::KEY_BUDGET_WARNING_PCT,
                 'section' => self::SECTION_OPERATIONAL,
                 'level' => 'M',
-                'type' => 'integer',
+                'type' => self::TYPE_INTEGER,
                 'default' => 80,
                 'min' => 1,
                 'max' => 99,
@@ -189,13 +207,13 @@ final class SettingDefinitions
     {
         return [
             [
-                'type' => 'lte',
-                'left' => 'operational.budget_target_usd',
-                'right' => 'operational.budget_cap_usd',
+                'type' => self::RELATION_LTE,
+                'left' => self::KEY_BUDGET_TARGET_USD,
+                'right' => self::KEY_BUDGET_CAP_USD,
             ],
             [
-                'type' => 'lt',
-                'left' => 'operational.budget_warning_pct',
+                'type' => self::RELATION_LT,
+                'left' => self::KEY_BUDGET_WARNING_PCT,
                 'right' => 100,
             ],
         ];

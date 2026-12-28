@@ -97,9 +97,9 @@ class SettingsValidator
     {
         $errors = [];
         $messages = [
-            'operational.budget_target_usd' => 'Target biaya bulanan tidak boleh melebihi cap biaya bulanan.',
-            'operational.budget_cap_usd' => 'Cap biaya bulanan tidak boleh lebih kecil dari target biaya bulanan.',
-            'operational.budget_warning_pct' => 'Ambang peringatan biaya harus kurang dari 100.',
+            SettingDefinitions::KEY_BUDGET_TARGET_USD => 'Target biaya bulanan tidak boleh melebihi cap biaya bulanan.',
+            SettingDefinitions::KEY_BUDGET_CAP_USD => 'Cap biaya bulanan tidak boleh lebih kecil dari target biaya bulanan.',
+            SettingDefinitions::KEY_BUDGET_WARNING_PCT => 'Ambang peringatan biaya harus kurang dari 100.',
         ];
 
         foreach (SettingDefinitions::relations() as $relation) {
@@ -113,7 +113,9 @@ class SettingsValidator
             }
 
             $comparison = self::compare($left, $right);
-            $violated = $relation['type'] === 'lte' ? $comparison > 0 : $comparison >= 0;
+            $violated = $relation['type'] === SettingDefinitions::RELATION_LTE
+                ? $comparison > 0
+                : $comparison >= 0;
 
             if (! $violated) {
                 continue;
@@ -139,7 +141,7 @@ class SettingsValidator
      */
     private static function normalize(array $definition, mixed $raw): array
     {
-        if ($definition['type'] === 'integer') {
+        if ($definition['type'] === SettingDefinitions::TYPE_INTEGER) {
             $value = self::normalizeInteger($raw);
 
             if ($value === null) {

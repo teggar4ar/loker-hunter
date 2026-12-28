@@ -10,13 +10,28 @@ use LogicException;
 
 class SettingsStore
 {
+    private ?SettingsSnapshot $snapshot = null;
+
     /**
      * @return array<string, int|string>
      */
     public function overrides(): array
     {
-        $overrides = Setting::query()
-            ->whereIn('key', SettingDefinitions::allKeys())
+        return $this->readOverrides(false);
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    private function readOverrides(bool $lockForUpdate): array
+    {
+        $query = Setting::query()->whereIn('key', SettingDefinitions::allKeys());
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        $overrides = $query
             ->get()
             ->mapWithKeys(fn (Setting $setting): array => [$setting->key => $setting->value])
             ->all();
@@ -36,7 +51,7 @@ class SettingsStore
 
     public function snapshot(): SettingsSnapshot
     {
-        return SettingsSnapshot::fromOverrides($this->overrides());
+        return $this->snapshot ??= SettingsSnapshot::fromOverrides($this->overrides());
     }
 
     /**
@@ -44,9 +59,9 @@ class SettingsStore
      */
     public function saveSection(string $section, array $input): SettingsSnapshot
     {
-        $normalized = SettingsValidator::validateSection($section, $input, $this->overrides());
+        $snapshot = DB::transaction(function () use ($section, $input): SettingsSnapshot {
+            $normalized = SettingsValidator::validateSection($section, $input, $this->readOverrides(true));
 
-        return DB::transaction(function () use ($normalized): SettingsSnapshot {
             foreach ($normalized as $key => $value) {
                 $definition = SettingDefinitions::find($key);
 
@@ -65,6 +80,10 @@ class SettingsStore
 
             return $this->writeVersion();
         });
+
+        $this->snapshot = $snapshot;
+
+        return $snapshot;
     }
 
     public function resetKey(string $section, string $key): SettingsSnapshot
@@ -75,16 +94,20 @@ class SettingsStore
             throw new InvalidArgumentException('Kunci pengaturan tidak dikenal untuk bagian ini.');
         }
 
-        return DB::transaction(function () use ($key): SettingsSnapshot {
+        $snapshot = DB::transaction(function () use ($key): SettingsSnapshot {
             Setting::query()->whereKey($key)->delete();
 
             return $this->writeVersion();
         });
+
+        $this->snapshot = $snapshot;
+
+        return $snapshot;
     }
 
     private function writeVersion(): SettingsSnapshot
     {
-        $snapshot = $this->snapshot();
+        $snapshot = SettingsSnapshot::fromOverrides($this->overrides());
 
         SettingVersion::query()->create([
             'snapshot' => $snapshot->values,

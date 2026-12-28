@@ -29,7 +29,7 @@ final readonly class ConfigurationStatus
     public static function resolve(): self
     {
         return new self(
-            Profile::query()->where('is_complete', true)->exists(),
+            (bool) Profile::query()->orderBy('id')->value('is_complete'),
         );
     }
 

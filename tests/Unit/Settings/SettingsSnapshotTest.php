@@ -14,8 +14,8 @@ test('builds a deterministic snapshot from defaults', function () {
     ]);
     expect($snapshot->get('operational.ai_daily_cap'))->toBe(100);
     expect($snapshot->get('operational.budget_target_usd'))->toBe('10.00');
-    expect($snapshot->snapshotHash)->toBe(hash('sha256', json_encode($snapshot->values, JSON_THROW_ON_ERROR)));
-    expect($snapshot->rulesHash)->toBe(hash('sha256', '{"rules_version":"1","s_values":[]}'));
+    expect($snapshot->snapshotHash)->toBe('650f8978d2ffd78827fc2877dd8059e73f227b9329503e9552e174f867ba578b');
+    expect($snapshot->rulesHash)->toBe('72b9b937cd23a2f09412b9e90048bad13bbaf2a1653ae7d4233716ee2c79dd23');
 });
 
 test('applies overrides and ignores insertion order for the hash', function () {

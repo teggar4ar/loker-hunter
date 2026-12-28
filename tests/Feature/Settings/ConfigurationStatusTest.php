@@ -28,3 +28,12 @@ test('profile completeness follows profiles is_complete', function () {
     expect(ConfigurationStatus::resolve()->profileComplete)->toBeTrue();
     expect(ConfigurationStatus::resolve()->jobNotifications)->toBeFalse();
 });
+
+test('profile completeness reads the first profile row', function () {
+    $first = Profile::factory()->create();
+    $second = Profile::factory()->create();
+    Profile::query()->whereKey($first->id)->update(['is_complete' => false]);
+    Profile::query()->whereKey($second->id)->update(['is_complete' => true]);
+
+    expect(ConfigurationStatus::resolve()->profileComplete)->toBeFalse();
+});

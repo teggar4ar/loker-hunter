@@ -132,3 +132,21 @@ test('rejects unknown and foreign keys', function (string $key) {
     'unknown section key' => ['notify.threshold'],
     'unknown operational key' => ['operational.unknown'],
 ]);
+
+test('returns Indonesian error messages per field', function () {
+    expect(settingsValidatorErrors(['operational.ai_daily_cap' => 'banyak']))
+        ->toBe(['operational.ai_daily_cap' => 'Harus berupa bilangan bulat.']);
+    expect(settingsValidatorErrors(['operational.crawl_frequency_hours' => 25]))
+        ->toBe(['operational.crawl_frequency_hours' => 'Harus antara 1 dan 24.']);
+    expect(settingsValidatorErrors(['operational.budget_target_usd' => '10.123']))
+        ->toBe(['operational.budget_target_usd' => 'Harus berupa angka desimal dengan maksimal 2 angka di belakang koma.']);
+    expect(settingsValidatorErrors([
+        'operational.budget_target_usd' => '20.00',
+        'operational.budget_cap_usd' => '15.00',
+    ]))->toBe([
+        'operational.budget_target_usd' => 'Target biaya bulanan tidak boleh melebihi cap biaya bulanan.',
+        'operational.budget_cap_usd' => 'Cap biaya bulanan tidak boleh lebih kecil dari target biaya bulanan.',
+    ]);
+    expect(settingsValidatorErrors(['notify.threshold' => 70]))
+        ->toBe(['notify.threshold' => 'Kunci pengaturan tidak dikenal.']);
+});
