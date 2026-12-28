@@ -21,7 +21,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
         <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
             <AppBar position="static" color="inherit" elevation={1}>
                 <Toolbar>
-                    <Link href={route('dashboard')}>
+                    <Link href={route('home')}>
                         <Typography
                             variant="h6"
                             color="inherit"

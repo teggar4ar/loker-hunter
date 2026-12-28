@@ -5,7 +5,7 @@ export default function Welcome() {
     return (
         <>
             <Head title="Daftar" />
-            <Paper variant="outlined" sx={{ p: 4 }}>
+            <Paper variant="outlined" sx={{ p: 2 }}>
                 <Stack spacing={2}>
                     <Typography variant="h5" component="h1">
                         Daftar Lowongan

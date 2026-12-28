@@ -27,6 +27,7 @@ describe('AppLayout', () => {
         );
 
         expect(html).toContain('Daftar');
+        expect(html).toContain('href="/home"');
         expect(html).toContain('Keluar');
         expect(html).toContain('pemilik');
     });
