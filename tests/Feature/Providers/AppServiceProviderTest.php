@@ -13,7 +13,7 @@ test('web context can write secrets but cannot resolve reader', function () {
     try {
         $webApp = new class(base_path()) extends Application
         {
-            public function runningInConsole()
+            public function runningInConsole(): bool
             {
                 return false;
             }
