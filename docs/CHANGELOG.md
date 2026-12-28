@@ -252,7 +252,7 @@ Keputusan desain UI; melengkapi D.13 tanpa mengganti E1–E61. Bila D.1–D.13 b
 | # | Keputusan | Requirement / bagian terdampak |
 |---|---|---|
 | 1 | **Navigasi sidebar/drawer.** Bilah navigasi atas diganti sidebar kiri permanen 240px di desktop (`md+`) dan top bar tipis dengan drawer kiri di HP. Navigasi memuat empat tujuan (Daftar ke `/`, Profil, Sumber, Pengaturan ke `/settings`), lalu username dan tombol Keluar di bagian bawah; drawer tertutup setelah navigasi; dasbor tidak masuk navigasi. Profil dan Sumber tampil nonaktif berlabel "Segera" sampai halamannya tersedia. Pengaturan tetap memakai menu samping di desktop dan daftar bagian satu layar per bagian di HP. | SRS FR-SETTINGS-16; SDD §2.3, §2.4; DESIGN.md §5 |
-| 2 | **Input floating label MUI.** Semua input memakai struktur outlined standar Material UI: `notchedOutline` aktif, garis tepi di takik, floating label yang mengecil dan naik ke garis atas saat fokus/terisi, tinggi medium 40px/small 36px, radius 8px, warna border/hover/fokus/error dari tema. Label di atas field tidak lagi dipakai; `PasswordInput` memakai `TextField` floating label dengan tombol lihat/sembunyikan password. | SDD §2.4; DESIGN.md §3, §4 |
+| 2 | **Input floating label MUI.** Semua input memakai struktur outlined standar Material UI: `notchedOutline` aktif, garis tepi di takik, floating label yang mengecil dan naik ke garis atas saat fokus/terisi, tinggi medium 40px/small 36px, radius 8px, warna border/hover/fokus/error dari tema. Label di atas field tidak lagi dipakai. | SDD §2.4; DESIGN.md §3, §4 |
 | 3 | **Sinkronisasi rujukan versi.** SRS naik ke v2.1 dan SDD naik ke v0.13; E1–E61 tetap. | SRS header, §1.6; SDD header; CHANGELOG D.14 |
 
 ---

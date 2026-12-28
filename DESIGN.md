@@ -72,7 +72,7 @@ Keluarga huruf tunggal: **Inter** (self-host, fallback `sans-serif`). Basis 16px
 | subtitle2 | 14px   | 500   |              |                                                    |
 | body1     | 14px   | 400   |              | Teks isi utama                                     |
 | body2     | 14px   | 400   |              | Label item daftar memakai berat 500                |
-| caption   | 12px   | 400   |              | Label form, teks chip, subjudul daftar (berat 500) |
+| caption   | 12px   | 400   |              | Label mengambang saat mengecil, teks chip, subjudul daftar (berat 500) |
 
 Hierarki dibangun dari ukuran dan berat (600 untuk judul, 500 untuk label/tautan/aksi, 400 untuk isi). Tidak ada huruf kapital paksa. Label form memakai floating label Material UI: teks label berada di dalam field dan mengecil ke garis atas saat fokus atau terisi; label di atas field tidak lagi dipakai. Label chip dan teks tombol mengikuti ukuran isi, bukan judul.
 
@@ -92,7 +92,7 @@ Hierarki dibangun dari ukuran dan berat (600 untuk judul, 500 untuk label/tautan
 ### Inputs & Forms
 
 - **Input outlined:** struktur outlined standar Material UI dengan floating label: `notchedOutline` aktif, garis tepi berada di takik (bukan border di root), label mengambang mengecil dan naik ke garis atas saat fokus atau terisi. Tinggi 36px (small) / 40px (medium), padding 8×12, radius 8px. Garis tepi 1px `divider` (`#c2c9d6` 40%); latar `#fcfcfc`. Hover: garis tepi `#94a0b8`. Fokus: garis tepi `#027af2` plus cincin luar biru 3px (`#026bd4` 50%). Error memakai warna `error.main`. Placeholder `#566481` dengan opasitas 70%. Adornment `#566481`.
-- **Label form:** floating label Material UI di dalam field; label di atas field tidak lagi dipakai. `PasswordInput` memakai `TextField` outlined dengan floating label dan tombol lihat/sembunyikan password.
+- **Label form:** floating label Material UI di dalam field; label di atas field tidak lagi dipakai.
 - **Select:** radius 8px, garis tepi `#dadee7`, latar `#f5f6fa`, kilau dalam putih di atas dan abu di bawah; hover garis tepi `#c2c9d6`; ikon buka-tutup chevron. Garis bawah default dihapus.
 - **Checkbox:** kotak 16px, radius 5px, garis tepi `#c2c9d6` 80%, latar `#ebeef4` 40%, margin 10px. Tercentang: isian `#026bd4`, centang putih; hover `#1c8cfd`. Fokus: cincin brand 3px.
 - **Toggle button:** radius 10px, padding 12×16, berat 500; yang terpilih berwarna `#026bd4`.
