@@ -51,7 +51,7 @@ export default function Setup({ passwordRules }: Props) {
                                 name="username"
                                 required
                                 autoComplete="username"
-                                placeholder="username"
+                                placeholder="Masukkan username"
                                 error={Boolean(errors.username)}
                             />
                             {errors.username ? (
@@ -67,7 +67,7 @@ export default function Setup({ passwordRules }: Props) {
                             label="Password"
                             required
                             autoComplete="new-password"
-                            placeholder="Password"
+                            placeholder="Masukkan password"
                             passwordRules={passwordRules}
                             error={Boolean(errors.password)}
                             helperText={

@@ -31,13 +31,13 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         </Typography>
                     </Link>
                     <Box sx={{ flexGrow: 1 }} />
-                    <Button onClick={() => router.visit(route('dashboard'))}>
-                        Dashboard
+                    <Button onClick={() => router.visit(route('home'))}>
+                        Daftar
                     </Button>
                     <Button
                         onClick={() => router.visit(route('security.edit'))}
                     >
-                        Settings
+                        Pengaturan
                     </Button>
                     {auth.user ? (
                         <Typography
@@ -49,7 +49,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         </Typography>
                     ) : null}
                     <Button variant="outlined" onClick={logout}>
-                        Log out
+                        Keluar
                     </Button>
                 </Toolbar>
             </AppBar>
