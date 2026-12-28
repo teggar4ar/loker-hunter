@@ -49,7 +49,7 @@ test('users can authenticate using the login screen', function () {
     ]);
 
     $this->assertAuthenticatedAs($user);
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('home', absolute: false));
 });
 
 test('login accepts a case-insensitive username with surrounding spaces', function () {
@@ -61,7 +61,7 @@ test('login accepts a case-insensitive username with surrounding spaces', functi
     ]);
 
     $this->assertAuthenticatedAs($user);
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('home', absolute: false));
 });
 
 test('login redirects to a safe relative next path', function () {
@@ -87,7 +87,7 @@ test('login ignores unsafe next paths', function (string $next) {
     ]);
 
     $this->assertAuthenticatedAs($user);
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('home', absolute: false));
 })->with([
     'absolute http' => 'http://evil.example/dashboard',
     'absolute https' => 'https://evil.example/dashboard',
@@ -193,7 +193,7 @@ test('users with an unconfirmed two factor secret log in directly', function () 
         'password' => 'password',
     ]);
 
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('home', absolute: false));
     $this->assertAuthenticatedAs($user);
 });
 
@@ -206,7 +206,7 @@ test('remember me input is ignored', function () {
         'remember' => '1',
     ]);
 
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('home', absolute: false));
     $response->assertCookieMissing(
         Auth::guard('web')->getRecallerName(),
     );
@@ -222,7 +222,7 @@ test('password login creates a database session', function () {
     ]);
 
     $this->assertAuthenticatedAs($user);
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('home', absolute: false));
     $this->assertDatabaseHas('sessions', ['user_id' => $user->id]);
 });
 
@@ -251,7 +251,7 @@ test('database sessions slide on activity and expire after thirty idle days', fu
     $login = $this->post(route('login.store'), [
         'username' => $user->username,
         'password' => 'password',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('home', absolute: false));
 
     $sessionId = $login->getCookie(config('session.cookie'))?->getValue();
     expect($sessionId)->toBeString();
@@ -301,7 +301,7 @@ test('users can logout', function () {
     $this->assertGuest();
 });
 
-test('login after logout lands on dashboard', function () {
+test('login after logout lands on home', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -311,7 +311,7 @@ test('login after logout lands on dashboard', function () {
     $this->post(route('login.store'), [
         'username' => $user->username,
         'password' => 'password',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('home', absolute: false));
 });
 
 test('logout deletes the authenticated database session', function () {
@@ -320,7 +320,7 @@ test('logout deletes the authenticated database session', function () {
     $login = $this->post(route('login.store'), [
         'username' => $user->username,
         'password' => 'password',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('home', absolute: false));
 
     $sessionId = $login->getCookie(config('session.cookie'))?->getValue();
     expect($sessionId)->toBeString();
@@ -346,7 +346,7 @@ test('login rehashes a password with outdated hashing options', function () {
     $this->post(route('login.store'), [
         'username' => $user->username,
         'password' => 'password',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('home', absolute: false));
 
     $user->refresh();
 
@@ -383,7 +383,7 @@ test('login uses fortify default throttle of five failures per minute', function
     $this->post(route('login.store'), [
         'username' => $user->username,
         'password' => 'password',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertRedirect(route('home', absolute: false));
 
     $this->assertAuthenticatedAs($user);
 });

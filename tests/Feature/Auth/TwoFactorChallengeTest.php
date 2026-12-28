@@ -48,7 +48,7 @@ test('valid two factor code logs in', function () {
 
     $this->withSession(['login.id' => $user->id])
         ->post(route('two-factor.login.store'), ['code' => $code])
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertRedirect(route('home', absolute: false));
 
     $this->assertAuthenticatedAs($user);
 });
@@ -67,7 +67,7 @@ test('valid recovery code logs in and replaces the used code', function () {
         ->post(route('two-factor.login.store'), [
             'recovery_code' => 'recovery-code-1',
         ])
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertRedirect(route('home', absolute: false));
 
     $this->assertAuthenticatedAs($user);
     $codes = $user->refresh()->recoveryCodes();

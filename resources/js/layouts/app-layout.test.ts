@@ -47,9 +47,17 @@ vi.mock('@mui/material', async (importOriginal) => {
     };
 });
 
-vi.mock('ziggy-js', () => ({
-    route: (name: string) => `/${name}`,
-}));
+vi.mock('ziggy-js', () => {
+    const paths: Record<string, string> = {
+        home: '/',
+        logout: '/logout',
+        'security.edit': '/settings/security',
+    };
+
+    return {
+        route: (name: string) => paths[name] ?? `/${name}`,
+    };
+});
 
 describe('AppLayout', () => {
     beforeEach(() => {
@@ -64,7 +72,7 @@ describe('AppLayout', () => {
         );
 
         expect(html).toContain('Daftar');
-        expect(html).toContain('href="/home"');
+        expect(html).toContain('href="/"');
         expect(html).toContain('Keluar');
         expect(html).toContain('pemilik');
 
@@ -74,7 +82,7 @@ describe('AppLayout', () => {
         daftar?.onClick?.();
         keluar?.onClick?.();
 
-        expect(mocks.visit).toHaveBeenCalledWith('/home');
+        expect(mocks.visit).toHaveBeenCalledWith('/');
         expect(mocks.post).toHaveBeenCalledWith('/logout');
     });
 });

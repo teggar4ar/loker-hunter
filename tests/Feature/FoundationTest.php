@@ -19,10 +19,10 @@ test('fortify features match requirements', function () {
     expect(Features::enabled(Features::passkeys()))->toBeFalse();
 });
 
-test('fortify login uses lowercase usernames, dashboard home, and default throttle', function () {
+test('fortify login uses lowercase usernames, home daftar, and default throttle', function () {
     expect(Fortify::username())->toBe('username');
     expect(config('fortify.lowercase_usernames'))->toBeTrue();
-    expect(config('fortify.home'))->toBe('/dashboard');
+    expect(config('fortify.home'))->toBe('/');
     expect(config('fortify.limiters.login'))->toBeNull();
 });
 

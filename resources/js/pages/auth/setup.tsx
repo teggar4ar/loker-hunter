@@ -79,7 +79,6 @@ export default function Setup({ passwordRules }: Props) {
                         <Button
                             type="submit"
                             variant="contained"
-                            size="large"
                             disabled={processing}
                             data-test="setup-button"
                         >
