@@ -394,12 +394,10 @@ export const inputsCustomizations: Components<Theme> = {
                 [`&:hover .${outlinedInputClasses.notchedOutline}`]: {
                     borderColor: gray[400],
                 },
-                [`&.${outlinedInputClasses.focused}`]: {
-                    boxShadow: `0 0 0 3px ${alpha(brand[500], 0.5)}`,
-                },
                 [`&.${outlinedInputClasses.focused} .${outlinedInputClasses.notchedOutline}`]:
                     {
                         borderColor: brand[400],
+                        borderWidth: 2,
                     },
                 [`&.${outlinedInputClasses.error} .${outlinedInputClasses.notchedOutline}`]:
                     {

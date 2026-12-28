@@ -24,20 +24,12 @@ describe('inputs customizations', () => {
         expect(notchedStyles).toBeDefined();
         expect(notchedStyles).not.toHaveProperty('border', 'none');
         expect(notchedStyles).toHaveProperty('borderColor');
-        expect(rootStyles).toHaveProperty(
-            '&.Mui-focused .MuiOutlinedInput-notchedOutline',
-        );
-        expect(rootStyles).toHaveProperty(
-            '&.Mui-error .MuiOutlinedInput-notchedOutline',
-        );
-        expect(rootStyles).toHaveProperty('&.Mui-focused');
         const focusedStyles = (rootStyles as Record<string, unknown>)[
-            '&.Mui-focused'
-        ];
-        expect(focusedStyles).toHaveProperty('boxShadow');
-        expect((focusedStyles as { boxShadow: string }).boxShadow).toContain(
-            '0 0 0 3px',
-        );
+            '&.Mui-focused .MuiOutlinedInput-notchedOutline'
+        ] as { borderColor?: unknown; borderWidth?: unknown };
+        expect(focusedStyles.borderColor).toBeTypeOf('string');
+        expect(focusedStyles.borderWidth).toBe(2);
+        expect(rootStyles).not.toHaveProperty('&.Mui-focused');
     });
 
     it('uses compact medium and small input heights with 8x12 input padding', () => {
