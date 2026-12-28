@@ -2,7 +2,7 @@
 
 Arsip riwayat perubahan dokumen dan keputusan arsitektur/desain. Dokumen aktif adalah `srs.md` (requirement) dan `sdd.md` (desain); riwayat di bawah tidak mengikat perilaku yang berlaku.
 
-- **Bagian 1** — SRS Lampiran D: catatan harmonisasi SRS v1.0–v2.0 dan perubahan dokumen (D.1–D.13).
+- **Bagian 1** — SRS Lampiran D: catatan harmonisasi SRS v1.0–v2.1 dan perubahan dokumen (D.1–D.14).
 - **Bagian 2** — SDD Lampiran A: log keputusan arsitektur lengkap E1–E46, termasuk keputusan yang kemudian digantikan.
 - **Bagian 3** — SDD Lampiran B: ringkasan perubahan SDD v0.4 dan v0.3.
 
@@ -244,6 +244,16 @@ Keputusan pemilik; tanpa perubahan requirement (SRS tetap v2.0; NFR-UX-02 "UI mi
 |---|---|---|
 | 1 | **Tema template MUI sebagai tema tunggal (E61).** Seluruh UI web memakai tema `shared-theme` dari template getting-started Material UI v9.6.0: palet `brand` biru (hsl 210) plus `gray`/`green`/`orange`/`red`, tipografi Inter, radius 8, shadow kustom, dan kustomisasi komponen (inputs, data display, feedback, navigation, surfaces) persis template. Tema `createTheme` lama di entrypoint diganti; tidak ada tema kedua. Nilai warna mengikuti literal template `shared-theme`; bila template memakai literal di luar palet, literal itu dipertahankan agar tampilan persis template. Font Inter dimuat self-host lewat paket font — tanpa CDN dan tanpa perubahan CSP. Aplikasi light-only tanpa toggle mode gelap; skema warna gelap tetap tersedia di tema dan dibuka bila ada kebutuhan nyata. Teks UI tetap Bahasa Indonesia; struktur halaman template (dashboard, crud-dashboard, dsb.) tidak diadopsi — hanya temanya — dan MUI X tetap tidak dipakai. | NFR-UX-01–09 (tanpa perubahan); SDD §3.11, §10.5, Lampiran A E16/E61 |
 | 2 | **Sinkronisasi rujukan versi.** SRS tetap v2.0; SDD naik ke v0.12; keputusan baru E61. | SDD header; CHANGELOG D.13 |
+
+**D.14 Perubahan v2.1 (2026-12-29) dan penyelarasan SDD v0.13: navigasi sidebar/drawer dan input floating label**
+
+Keputusan desain UI; melengkapi D.13 tanpa mengganti E1–E61. Bila D.1–D.13 berbeda, D.14 yang berlaku untuk navigasi dan input.
+
+| # | Keputusan | Requirement / bagian terdampak |
+|---|---|---|
+| 1 | **Navigasi sidebar/drawer.** Bilah navigasi atas diganti sidebar kiri permanen 240px di desktop (`md+`) dan top bar tipis dengan drawer kiri di HP. Navigasi memuat empat tujuan (Daftar ke `/`, Profil, Sumber, Pengaturan ke `/settings`), lalu username dan tombol Keluar di bagian bawah; drawer tertutup setelah navigasi; dasbor tidak masuk navigasi. Profil dan Sumber tampil nonaktif berlabel "Segera" sampai halamannya tersedia. Pengaturan tetap memakai menu samping di desktop dan daftar bagian satu layar per bagian di HP. | SRS FR-SETTINGS-16; SDD §2.3, §2.4; DESIGN.md §5 |
+| 2 | **Input floating label MUI.** Semua input memakai struktur outlined standar Material UI: `notchedOutline` aktif, garis tepi di takik, floating label yang mengecil dan naik ke garis atas saat fokus/terisi, tinggi medium 40px/small 36px, radius 8px, warna border/hover/fokus/error dari tema. Label di atas field tidak lagi dipakai; `PasswordInput` memakai `TextField` floating label dengan tombol lihat/sembunyikan password. | SDD §2.4; DESIGN.md §3, §4 |
+| 3 | **Sinkronisasi rujukan versi.** SRS naik ke v2.1 dan SDD naik ke v0.13; E1–E61 tetap. | SRS header, §1.6; SDD header; CHANGELOG D.14 |
 
 ---
 

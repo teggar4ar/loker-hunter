@@ -74,7 +74,7 @@ Keluarga huruf tunggal: **Inter** (self-host, fallback `sans-serif`). Basis 16px
 | body2     | 14px   | 400   |              | Label item daftar memakai berat 500                |
 | caption   | 12px   | 400   |              | Label form, teks chip, subjudul daftar (berat 500) |
 
-Hierarki dibangun dari ukuran dan berat (600 untuk judul, 500 untuk label/tautan/aksi, 400 untuk isi). Tidak ada huruf kapital paksa. Label form memakai gaya caption dengan jarak bawah 8px. Label chip dan teks tombol mengikuti ukuran isi, bukan judul.
+Hierarki dibangun dari ukuran dan berat (600 untuk judul, 500 untuk label/tautan/aksi, 400 untuk isi). Tidak ada huruf kapital paksa. Label form memakai floating label Material UI: teks label berada di dalam field dan mengecil ke garis atas saat fokus atau terisi; label di atas field tidak lagi dipakai. Label chip dan teks tombol mengikuti ukuran isi, bukan judul.
 
 ## 4. Component Stylings
 
@@ -91,8 +91,8 @@ Hierarki dibangun dari ukuran dan berat (600 untuk judul, 500 untuk label/tautan
 
 ### Inputs & Forms
 
-- **Input outlined:** tinggi 36px (small) / 40px (medium), padding 8×12, radius 8px. Garis tepi 1px `divider` (`#c2c9d6` 40%); latar `#fcfcfc`. Hover: garis tepi `#94a0b8`. Fokus: garis tepi `#027af2` plus cincin luar biru 3px (`#026bd4` 50%). Garis takik (notched outline) dihapus. Placeholder `#566481` dengan opasitas 70%. Adornment `#566481`.
-- **Label form:** caption 12px, jarak bawah 8px.
+- **Input outlined:** struktur outlined standar Material UI dengan floating label: `notchedOutline` aktif, garis tepi berada di takik (bukan border di root), label mengambang mengecil dan naik ke garis atas saat fokus atau terisi. Tinggi 36px (small) / 40px (medium), padding 8×12, radius 8px. Garis tepi 1px `divider` (`#c2c9d6` 40%); latar `#fcfcfc`. Hover: garis tepi `#94a0b8`. Fokus: garis tepi `#027af2` plus cincin luar biru 3px (`#026bd4` 50%). Error memakai warna `error.main`. Placeholder `#566481` dengan opasitas 70%. Adornment `#566481`.
+- **Label form:** floating label Material UI di dalam field; label di atas field tidak lagi dipakai. `PasswordInput` memakai `TextField` outlined dengan floating label dan tombol lihat/sembunyikan password.
 - **Select:** radius 8px, garis tepi `#dadee7`, latar `#f5f6fa`, kilau dalam putih di atas dan abu di bawah; hover garis tepi `#c2c9d6`; ikon buka-tutup chevron. Garis bawah default dihapus.
 - **Checkbox:** kotak 16px, radius 5px, garis tepi `#c2c9d6` 80%, latar `#ebeef4` 40%, margin 10px. Tercentang: isian `#026bd4`, centang putih; hover `#1c8cfd`. Fokus: cincin brand 3px.
 - **Toggle button:** radius 10px, padding 12×16, berat 500; yang terpilih berwarna `#026bd4`.
@@ -120,9 +120,10 @@ Hierarki dibangun dari ukuran dan berat (600 untuk judul, 500 untuk label/tautan
 
 ## 5. Layout Principles
 
-- **Grid jarak:** satuan dasar 8px; jarak yang dipakai 8, 16, 24, 32. Padding kartu 16px, jarak antarbagian kartu 16px, jarak label-input 8px, padding daftar 8px.
+- **Grid jarak:** satuan dasar 8px; jarak yang dipakai 8, 16, 24, 32. Padding kartu 16px, jarak antarbagian kartu 16px, jarak antarkontrol 8px, padding daftar 8px.
 - **Breakpoint:** standar MUI — xs 0, sm 600, md 900, lg 1200, xl 1536. Semua halaman responsif dari ponsel ke desktop.
 - **Lebar konten:** halaman memakai kontainer dengan lebar maksimum terpusat (Container standar MUI); halaman auth memakai kartu/form terpusat sempit; halaman kerja (daftar, pengaturan) memakai kontainer lebar dengan menu samping di desktop dan daftar bagian di ponsel (Pengaturan: satu layar per bagian di HP).
+- **Navigasi aplikasi:** di desktop (`md+`) sidebar kiri permanen 240px berisi brand "Loker Hunter", empat tujuan (Daftar ke `/`, Profil, Sumber, Pengaturan ke `/settings`), lalu username dan tombol Keluar di bagian bawah; item aktif ditandai. Di HP top bar tipis berisi tombol hamburger dan brand; hamburger membuka drawer kiri berisi isi yang sama, dan drawer tertutup setelah navigasi. Profil dan Sumber tampil nonaktif berlabel "Segera" sampai halamannya tersedia. Dasbor tidak masuk navigasi. Semua halaman dalam shell rapi pada lebar 360–1440px tanpa scroll horizontal.
 - **Kedalaman:** hampir seluruh UI datar — pemisah adalah garis tepi 1px `divider` dan perubahan latar (`#fcfcfc` → `#f5f6fa`). Satu token bayangan lembut hanya untuk menu/popover.
 - **Prioritas visual:** aksi utama selalu arang gelap solid; biru brand menandai fokus, tautan, aksi sekunder, dan status aktif. Warna semantik hanya untuk status (sukses/hijau, gagal/merah, peringatan/amber).
 - **Aksesibilitas:** cincin fokus 3px 50% alpha: `#027af2` offset 2px pada tombol (`MuiButtonBase`), `#026bd4` offset 2px pada checkbox, `#026bd4` offset 4px pada link, dan `#026bd4` tanpa offset pada input; jangan hilangkan tanpa pengganti.
