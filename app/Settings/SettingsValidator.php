@@ -3,6 +3,7 @@
 namespace App\Settings;
 
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -39,21 +40,38 @@ class SettingsValidator
     }
 
     /**
+     * @param  array<string, int|string>  $effective
+     *
+     * @throws ValidationException
+     */
+    public static function validateValues(array $effective): void
+    {
+        $errors = self::validateRelations($effective);
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
      * @param  array<array-key, mixed>  $input
      * @param  array<string, int|string>  $currentOverrides
      * @return array{normalized: array<string, int|string>, errors: array<string, string>}
      */
     private static function inspect(string $section, array $input, array $currentOverrides): array
     {
-        $definitions = SettingDefinitions::definitions();
+        if (! array_key_exists($section, SettingDefinitions::sections())) {
+            throw new InvalidArgumentException("Bagian pengaturan tidak dikenal: {$section}.");
+        }
+
         $errors = [];
         $normalized = [];
 
         foreach ($input as $key => $raw) {
             $keyString = (string) $key;
-            $definition = is_string($key) ? ($definitions[$key] ?? null) : null;
+            $definition = is_string($key) ? SettingDefinitions::findInSection($key, $section) : null;
 
-            if ($definition === null || $definition['section'] !== $section) {
+            if ($definition === null) {
                 $errors[$keyString] = 'Kunci pengaturan tidak dikenal.';
 
                 continue;

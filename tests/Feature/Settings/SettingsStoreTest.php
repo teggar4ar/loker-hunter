@@ -168,6 +168,45 @@ test('rejects resetting a foreign key without writing anything', function (strin
     'wrong section' => ['lain', 'operational.ai_daily_cap'],
 ]);
 
+test('rejects an unknown section save without writing anything', function () {
+    $store = new SettingsStore;
+
+    expect(fn () => $store->saveSection('notifikasi', []))
+        ->toThrow(InvalidArgumentException::class);
+
+    expect(Setting::query()->count())->toBe(0);
+    expect(SettingVersion::query()->count())->toBe(0);
+});
+
+test('rejects resetting a key when the default breaks a relation', function () {
+    $store = new SettingsStore;
+    $store->saveSection('operational', [
+        'operational.budget_target_usd' => '20.00',
+        'operational.budget_cap_usd' => '25.00',
+    ]);
+
+    expect(fn () => $store->resetKey('operational', 'operational.budget_cap_usd'))
+        ->toThrow(ValidationException::class);
+
+    expect($store->overrides())->toBe([
+        'operational.budget_cap_usd' => '25.00',
+        'operational.budget_target_usd' => '20.00',
+    ]);
+    expect(SettingVersion::query()->count())->toBe(1);
+});
+
+test('allows resetting a key when the default keeps relations valid', function () {
+    $store = new SettingsStore;
+    $store->saveSection('operational', [
+        'operational.budget_cap_usd' => '25.00',
+    ]);
+
+    $store->resetKey('operational', 'operational.budget_cap_usd');
+
+    expect($store->overrides())->toBe([]);
+    expect(SettingVersion::query()->count())->toBe(2);
+});
+
 test('versions are append-only with stable rules hash across operational changes', function () {
     $store = new SettingsStore;
 

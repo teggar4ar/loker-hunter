@@ -160,23 +160,37 @@ final class SettingDefinitions
     }
 
     /**
+     * @return SettingDefinition|null
+     */
+    public static function findInSection(string $key, string $section): ?array
+    {
+        $definition = self::find($key);
+
+        if ($definition === null || $definition['section'] !== $section) {
+            return null;
+        }
+
+        return $definition;
+    }
+
+    /**
      * @param  array<int, int|string>  $keys
      * @return list<int|string>
      */
     public static function unknownKeys(array $keys, ?string $section = null): array
     {
-        $definitions = self::definitions();
+        $unknown = [];
 
-        return array_values(array_filter(
-            $keys,
-            function (int|string $key) use ($definitions, $section): bool {
-                if (! is_string($key) || ! isset($definitions[$key])) {
-                    return true;
-                }
+        foreach ($keys as $key) {
+            $known = is_string($key)
+                && ($section === null ? self::has($key) : self::findInSection($key, $section) !== null);
 
-                return $section !== null && $definitions[$key]['section'] !== $section;
-            },
-        ));
+            if (! $known) {
+                $unknown[] = $key;
+            }
+        }
+
+        return $unknown;
     }
 
     /**

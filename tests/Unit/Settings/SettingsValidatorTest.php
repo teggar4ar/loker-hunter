@@ -133,6 +133,13 @@ test('rejects unknown and foreign keys', function (string $key) {
     'unknown operational key' => ['operational.unknown'],
 ]);
 
+test('rejects unknown section names', function () {
+    expect(fn () => SettingsValidator::validateSection('notifikasi', []))
+        ->toThrow(InvalidArgumentException::class);
+    expect(fn () => SettingsValidator::errors('notifikasi', []))
+        ->toThrow(InvalidArgumentException::class);
+});
+
 test('returns Indonesian error messages per field', function () {
     expect(settingsValidatorErrors(['operational.ai_daily_cap' => 'banyak']))
         ->toBe(['operational.ai_daily_cap' => 'Harus berupa bilangan bulat.']);

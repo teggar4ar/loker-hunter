@@ -6,7 +6,6 @@ use App\Models\Setting;
 use App\Models\SettingVersion;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use LogicException;
 
 class SettingsStore
 {
@@ -60,16 +59,11 @@ class SettingsStore
     public function saveSection(string $section, array $input): SettingsSnapshot
     {
         $snapshot = DB::transaction(function () use ($section, $input): SettingsSnapshot {
+            $defaults = SettingDefinitions::defaults();
             $normalized = SettingsValidator::validateSection($section, $input, $this->readOverrides(true));
 
             foreach ($normalized as $key => $value) {
-                $definition = SettingDefinitions::find($key);
-
-                if ($definition === null) {
-                    throw new LogicException("Kunci pengaturan tidak dikenal: {$key}.");
-                }
-
-                if ($value === $definition['default']) {
+                if ($value === $defaults[$key]) {
                     Setting::query()->whereKey($key)->delete();
 
                     continue;
@@ -95,6 +89,16 @@ class SettingsStore
         }
 
         $snapshot = DB::transaction(function () use ($key): SettingsSnapshot {
+            $values = SettingDefinitions::defaults();
+
+            foreach ($this->readOverrides(true) as $overrideKey => $value) {
+                if ($overrideKey !== $key) {
+                    $values[$overrideKey] = $value;
+                }
+            }
+
+            SettingsValidator::validateValues($values);
+
             Setting::query()->whereKey($key)->delete();
 
             return $this->writeVersion();
