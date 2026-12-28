@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Database\Factories\ProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -28,13 +30,12 @@ use Illuminate\Support\Carbon;
     'target_fields',
     'preferences',
     'certifications_none',
-    'current_version',
-    'profile_hash',
-    'is_complete',
-    'ever_complete_at',
 ])]
 class Profile extends Model
 {
+    /** @use HasFactory<ProfileFactory> */
+    use HasFactory;
+
     /**
      * Get the attributes that should be cast.
      *

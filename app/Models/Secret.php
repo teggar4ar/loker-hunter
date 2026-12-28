@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Database\Factories\SecretFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -16,6 +18,9 @@ use Illuminate\Support\Carbon;
 #[Hidden(['ciphertext'])]
 class Secret extends Model
 {
+    /** @use HasFactory<SecretFactory> */
+    use HasFactory;
+
     public const CREATED_AT = null;
 
     protected $primaryKey = 'key';

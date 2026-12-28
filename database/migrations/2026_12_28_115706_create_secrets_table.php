@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('secrets', function (Blueprint $table) {
             $table->string('key')->primary();
             $table->longText('ciphertext');
-            $table->timestamp('updated_at')->nullable();
+            $table->timestamp('updated_at', 3)->nullable();
         });
     }
 

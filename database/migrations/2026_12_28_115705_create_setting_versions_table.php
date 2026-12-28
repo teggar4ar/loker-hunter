@@ -16,7 +16,7 @@ return new class extends Migration
             $table->json('snapshot');
             $table->char('snapshot_hash', 64);
             $table->char('rules_hash', 64);
-            $table->timestamp('created_at')->nullable();
+            $table->timestamp('created_at', 3)->nullable();
         });
     }
 

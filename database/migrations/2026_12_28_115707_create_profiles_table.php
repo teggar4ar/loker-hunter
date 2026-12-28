@@ -22,8 +22,8 @@ return new class extends Migration
             $table->integer('current_version')->default(0);
             $table->string('profile_hash', 64)->nullable();
             $table->boolean('is_complete')->default(false);
-            $table->timestamp('ever_complete_at')->nullable();
-            $table->timestamps();
+            $table->timestamp('ever_complete_at', 3)->nullable();
+            $table->timestamps(3);
         });
     }
 

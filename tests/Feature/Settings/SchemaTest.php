@@ -27,39 +27,32 @@ test('settings tables exist with expected columns', function () {
     ]))->toBeTrue();
 });
 
-test('setting models persist values and snapshots', function () {
-    $setting = Setting::create([
+test('setting persists value and updated timestamp', function () {
+    $setting = Setting::factory()->create([
         'key' => 'operational.ai_daily_cap',
         'value' => 50,
     ]);
 
     expect($setting->fresh()?->value)->toBe(50);
     expect($setting->updated_at)->not->toBeNull();
+});
 
-    $version = SettingVersion::create([
-        'snapshot' => ['operational.ai_daily_cap' => 50],
-        'snapshot_hash' => str_repeat('a', 64),
-        'rules_hash' => str_repeat('b', 64),
-    ]);
+test('setting version persists snapshot and created timestamp', function () {
+    $version = SettingVersion::factory()->create();
 
-    expect($version->fresh()?->snapshot)->toBe(['operational.ai_daily_cap' => 50]);
+    expect($version->fresh()?->snapshot)->toBe($version->snapshot);
     expect($version->created_at)->not->toBeNull();
 });
 
-test('secret hides ciphertext and profile applies defaults', function () {
-    $secret = Secret::create([
-        'key' => 'smtp:password',
-        'ciphertext' => 'encrypted-value',
-    ]);
+test('secret hides ciphertext', function () {
+    $secret = Secret::factory()->create(['ciphertext' => 'encrypted-value']);
 
     expect($secret->toArray())->not->toHaveKey('ciphertext');
     expect($secret->fresh()?->ciphertext)->toBe('encrypted-value');
+});
 
-    $profile = Profile::create([
-        'target_positions' => ['backend'],
-        'target_fields' => [],
-        'preferences' => [],
-    ]);
+test('profile applies defaults', function () {
+    $profile = Profile::factory()->create();
 
     $fresh = $profile->fresh();
     expect($fresh?->target_positions)->toBe(['backend']);
