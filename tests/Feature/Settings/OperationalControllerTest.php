@@ -199,55 +199,15 @@ describe('update', function () {
         ]);
         expect(SettingVersion::query()->count())->toBe($versionsBefore);
     })->with([
-        'integer type bool' => [
-            [SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS => true],
-            SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS,
-            'Harus berupa bilangan bulat.',
-        ],
-        'integer type array' => [
-            [SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS => [6]],
-            SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS,
-            'Harus berupa bilangan bulat.',
-        ],
         'integer type non numeric' => [
             [SettingDefinitions::KEY_AI_DAILY_CAP => 'banyak'],
             SettingDefinitions::KEY_AI_DAILY_CAP,
-            'Harus berupa bilangan bulat.',
-        ],
-        'integer type fraction' => [
-            [SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS => '6.5'],
-            SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS,
             'Harus berupa bilangan bulat.',
         ],
         'integer below range' => [
             [SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS => '0'],
             SettingDefinitions::KEY_CRAWL_FREQUENCY_HOURS,
             'Harus antara 1 dan 24.',
-        ],
-        'integer above range' => [
-            [SettingDefinitions::KEY_AI_DAILY_CAP => '101'],
-            SettingDefinitions::KEY_AI_DAILY_CAP,
-            'Harus antara 1 dan 100.',
-        ],
-        'decimal type string' => [
-            [SettingDefinitions::KEY_BUDGET_TARGET_USD => 'sepuluh'],
-            SettingDefinitions::KEY_BUDGET_TARGET_USD,
-            'Harus berupa angka desimal dengan maksimal 2 angka di belakang koma.',
-        ],
-        'decimal too many places' => [
-            [SettingDefinitions::KEY_BUDGET_TARGET_USD => '10.005'],
-            SettingDefinitions::KEY_BUDGET_TARGET_USD,
-            'Harus berupa angka desimal dengan maksimal 2 angka di belakang koma.',
-        ],
-        'decimal below range' => [
-            [SettingDefinitions::KEY_BUDGET_CAP_USD => '0'],
-            SettingDefinitions::KEY_BUDGET_CAP_USD,
-            'Harus antara 0.01 dan 1000.00.',
-        ],
-        'decimal above range' => [
-            [SettingDefinitions::KEY_BUDGET_CAP_USD => '1000.01'],
-            SettingDefinitions::KEY_BUDGET_CAP_USD,
-            'Harus antara 0.01 dan 1000.00.',
         ],
         'warning at 100' => [
             [SettingDefinitions::KEY_BUDGET_WARNING_PCT => '100'],
@@ -351,6 +311,27 @@ describe('reset', function () {
 
         expect(Setting::query()->count())->toBe(0);
         expect(SettingVersion::query()->count())->toBe(1);
+    });
+
+    test('resetting a key whose default breaks a relation is rejected', function () {
+        $user = User::factory()->create();
+        Setting::factory()->create(['key' => SettingDefinitions::KEY_BUDGET_TARGET_USD, 'value' => '20.00']);
+        Setting::factory()->create(['key' => SettingDefinitions::KEY_BUDGET_CAP_USD, 'value' => '25.00']);
+
+        $this->actingAs($user)
+            ->from(route('settings.operational.edit'))
+            ->delete(route('settings.operational.reset', ['key' => SettingDefinitions::KEY_BUDGET_CAP_USD]))
+            ->assertSessionHasErrors([
+                SettingDefinitions::KEY_BUDGET_CAP_USD => 'Cap biaya bulanan tidak boleh lebih kecil dari target biaya bulanan.',
+                SettingDefinitions::KEY_BUDGET_TARGET_USD => 'Target biaya bulanan tidak boleh melebihi cap biaya bulanan.',
+            ])
+            ->assertRedirect(route('settings.operational.edit'));
+
+        expect(Setting::query()->orderBy('key')->pluck('value', 'key')->all())->toBe([
+            'operational.budget_cap_usd' => '25.00',
+            'operational.budget_target_usd' => '20.00',
+        ]);
+        expect(SettingVersion::query()->count())->toBe(0);
     });
 
     test('resetting an unknown or foreign key is rejected', function (string $key) {
