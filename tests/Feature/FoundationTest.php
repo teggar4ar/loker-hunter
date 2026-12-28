@@ -56,12 +56,12 @@ test('removed route names are not registered', function (string $name) {
     'well-known.passkeys',
 ]);
 
-test('settings redirects to security', function () {
+test('settings redirects to operational', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get('/settings')
-        ->assertRedirect('/settings/security');
+        ->assertRedirect('/settings/operasional');
 });
 
 test('password update route uses fortify endpoint', function () {
