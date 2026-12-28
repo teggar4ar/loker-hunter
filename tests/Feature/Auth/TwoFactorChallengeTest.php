@@ -136,7 +136,7 @@ test('two factor challenge blocks the sixth attempt per ip for a fixed fifteen m
     $this->assertAuthenticatedAs($user);
 });
 
-test('two factor challenge resets the limiter after a valid code', function () {
+test('two factor challenge keeps the limiter after a valid code', function () {
     $user = User::factory()->create();
     $user->forceFill([
         'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
@@ -154,13 +154,39 @@ test('two factor challenge resets the limiter after a valid code', function () {
             ->assertSessionHasErrors('code');
     }
 
-    expect($limiter->failures('two-factor', $ip))->toBe(2);
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBe(2);
 
     $this->withSession(['login.id' => $user->id])
         ->withServerVariables(['REMOTE_ADDR' => $ip])
         ->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1'])
         ->assertRedirect(route('home', absolute: false));
 
-    expect($limiter->failures('two-factor', $ip))->toBe(0);
-    expect($limiter->isBlocked('two-factor', $ip))->toBeFalse();
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBe(2);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeFalse();
+});
+
+test('two factor challenge counts malformed input failures toward the limiter', function () {
+    $user = User::factory()->create();
+    $user->forceFill([
+        'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
+    $ip = '203.0.113.76';
+    $this->travelTo(now()->startOfSecond());
+
+    foreach (range(1, 5) as $_) {
+        $this->withSession(['login.id' => $user->id])
+            ->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->from(route('two-factor.login'))
+            ->post(route('two-factor.login.store'), ['code' => ['not-a-string']])
+            ->assertSessionHasErrors('code');
+    }
+
+    $this->withSession(['login.id' => $user->id])
+        ->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1'])
+        ->assertTooManyRequests();
+
+    $this->assertGuest();
 });

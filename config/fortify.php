@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\FixedWindowFailureLimiter;
 use Laravel\Fortify\Features;
 
 return [
@@ -113,8 +114,8 @@ return [
     */
 
     'limiters' => [
-        'two-factor' => 'two-factor',
-        'confirm-password' => 'confirm-password',
+        FixedWindowFailureLimiter::SCOPE_TWO_FACTOR => FixedWindowFailureLimiter::SCOPE_TWO_FACTOR,
+        FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD => FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD,
     ],
 
     /*

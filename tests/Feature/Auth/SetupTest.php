@@ -252,14 +252,14 @@ test('setup resets the limiter after a successful submission', function () {
             ->assertSessionHasErrors('code');
     }
 
-    expect($limiter->failures('setup', $ip))->toBe(2);
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_SETUP, $ip))->toBe(2);
 
     $this->withServerVariables(['REMOTE_ADDR' => $ip])
         ->post(route('setup.store'), setupPayload($plain))
         ->assertRedirect('/login');
 
-    expect($limiter->failures('setup', $ip))->toBe(0);
-    expect($limiter->isBlocked('setup', $ip))->toBeFalse();
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_SETUP, $ip))->toBe(0);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_SETUP, $ip))->toBeFalse();
 });
 
 test('setup limits by real client ip and ignores spoofed headers from outside the proxy', function () {

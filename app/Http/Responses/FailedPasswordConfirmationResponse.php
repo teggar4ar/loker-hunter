@@ -15,9 +15,12 @@ class FailedPasswordConfirmationResponse extends FortifyFailedPasswordConfirmati
      *
      * @param  Request  $request
      */
-    public function toResponse($request)
+    public function toResponse($request): mixed
     {
-        $this->limiter->recordFailure('confirm-password', (string) $request->ip());
+        $this->limiter->recordFailure(
+            FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD,
+            (string) $request->ip(),
+        );
 
         return parent::toResponse($request);
     }

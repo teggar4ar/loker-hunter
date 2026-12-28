@@ -51,7 +51,7 @@ test('password confirmation blocks the sixth attempt per ip for a fixed fifteen 
         ->assertRedirect(route('home', absolute: false));
 });
 
-test('password confirmation resets the limiter after a successful confirmation', function () {
+test('password confirmation keeps the limiter after a successful confirmation', function () {
     $user = User::factory()->create();
     $ip = '203.0.113.71';
     $limiter = app(FixedWindowFailureLimiter::class);
@@ -64,15 +64,34 @@ test('password confirmation resets the limiter after a successful confirmation',
             ->assertSessionHasErrors('password');
     }
 
-    expect($limiter->failures('confirm-password', $ip))->toBe(2);
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD, $ip))->toBe(2);
 
     $this->actingAs($user)
         ->withServerVariables(['REMOTE_ADDR' => $ip])
         ->post(route('password.confirm.store'), ['password' => 'password'])
         ->assertRedirect(route('home', absolute: false));
 
-    expect($limiter->failures('confirm-password', $ip))->toBe(0);
-    expect($limiter->isBlocked('confirm-password', $ip))->toBeFalse();
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD, $ip))->toBe(2);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD, $ip))->toBeFalse();
+});
+
+test('password confirmation counts malformed input failures toward the limiter', function () {
+    $user = User::factory()->create();
+    $ip = '203.0.113.77';
+    $this->travelTo(now()->startOfSecond());
+
+    foreach (range(1, 5) as $_) {
+        $this->actingAs($user)
+            ->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->from(route('password.confirm'))
+            ->post(route('password.confirm.store'), ['password' => ['not-a-string']])
+            ->assertSessionHasErrors('password');
+    }
+
+    $this->actingAs($user)
+        ->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post(route('password.confirm.store'), ['password' => 'password'])
+        ->assertTooManyRequests();
 });
 
 test('password confirmation failures do not count toward login or two factor limits', function () {
@@ -88,8 +107,8 @@ test('password confirmation failures do not count toward login or two factor lim
             ->assertSessionHasErrors('password');
     }
 
-    expect($limiter->isBlocked('confirm-password', $ip))->toBeTrue();
-    expect($limiter->isBlocked('two-factor', $ip))->toBeFalse();
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD, $ip))->toBeTrue();
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeFalse();
 
     $this->actingAs($user)
         ->withServerVariables(['REMOTE_ADDR' => $ip])

@@ -3,10 +3,11 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\UpdateUserPassword;
+use App\Http\Controllers\ConfirmablePasswordController as AppConfirmablePasswordController;
+use App\Http\Requests\TwoFactorLoginRequest as AppTwoFactorLoginRequest;
 use App\Http\Responses\FailedPasswordConfirmationResponse as AppFailedPasswordConfirmationResponse;
 use App\Http\Responses\FailedTwoFactorLoginResponse as AppFailedTwoFactorLoginResponse;
 use App\Http\Responses\LoginResponse as AppLoginResponse;
-use App\Http\Responses\PasswordConfirmedResponse as AppPasswordConfirmedResponse;
 use App\Http\Responses\PasswordUpdateResponse as AppPasswordUpdateResponse;
 use App\Http\Responses\TwoFactorLoginResponse as AppTwoFactorLoginResponse;
 use App\Models\User;
@@ -21,10 +22,11 @@ use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordConfirmationResponse;
 use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\LoginResponse;
-use Laravel\Fortify\Contracts\PasswordConfirmedResponse;
 use Laravel\Fortify\Contracts\PasswordUpdateResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Controllers\ConfirmablePasswordController;
+use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -36,9 +38,10 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(PasswordUpdateResponse::class, AppPasswordUpdateResponse::class);
         $this->app->singleton(FailedTwoFactorLoginResponse::class, AppFailedTwoFactorLoginResponse::class);
         $this->app->singleton(FailedPasswordConfirmationResponse::class, AppFailedPasswordConfirmationResponse::class);
-        $this->app->singleton(PasswordConfirmedResponse::class, AppPasswordConfirmedResponse::class);
         $this->app->singleton(LoginResponse::class, AppLoginResponse::class);
         $this->app->singleton(TwoFactorLoginResponse::class, AppTwoFactorLoginResponse::class);
+        $this->app->bind(ConfirmablePasswordController::class, AppConfirmablePasswordController::class);
+        $this->app->bind(TwoFactorLoginRequest::class, AppTwoFactorLoginRequest::class);
     }
 
     /**
@@ -118,16 +121,19 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureRateLimiting(): void
     {
-        RateLimiter::for('two-factor', function (Request $request) {
-            app(FixedWindowFailureLimiter::class)->ensureNotBlocked('two-factor', (string) $request->ip());
+        $limiter = $this->app->make(FixedWindowFailureLimiter::class);
 
-            return Limit::none();
-        });
+        $scopes = [
+            FixedWindowFailureLimiter::SCOPE_TWO_FACTOR,
+            FixedWindowFailureLimiter::SCOPE_CONFIRM_PASSWORD,
+        ];
 
-        RateLimiter::for('confirm-password', function (Request $request) {
-            app(FixedWindowFailureLimiter::class)->ensureNotBlocked('confirm-password', (string) $request->ip());
+        foreach ($scopes as $scope) {
+            RateLimiter::for($scope, function (Request $request) use ($limiter, $scope) {
+                $limiter->ensureNotBlocked($scope, (string) $request->ip());
 
-            return Limit::none();
-        });
+                return Limit::none();
+            });
+        }
     }
 }

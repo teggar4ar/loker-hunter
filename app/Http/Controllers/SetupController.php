@@ -18,8 +18,6 @@ use Inertia\Response;
 
 class SetupController extends Controller
 {
-    private const string LIMITER_SCOPE = 'setup';
-
     private const string RESULT_OK = 'ok';
 
     private const string RESULT_UNAVAILABLE = 'unavailable';
@@ -46,7 +44,7 @@ class SetupController extends Controller
         abort_unless($this->isSetupAvailable(), 404);
 
         $ip = (string) $request->ip();
-        $limiter->ensureNotBlocked(self::LIMITER_SCOPE, $ip);
+        $limiter->ensureNotBlocked(FixedWindowFailureLimiter::SCOPE_SETUP, $ip);
 
         $code = $request->input('code');
         $username = $request->input('username');
@@ -79,7 +77,7 @@ class SetupController extends Controller
         ]);
 
         if ($validator->fails()) {
-            $limiter->recordFailure(self::LIMITER_SCOPE, $ip);
+            $limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_SETUP, $ip);
 
             throw new ValidationException($validator);
         }
@@ -133,14 +131,14 @@ class SetupController extends Controller
         }
 
         if ($outcome === self::RESULT_INVALID_CODE) {
-            $limiter->recordFailure(self::LIMITER_SCOPE, $ip);
+            $limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_SETUP, $ip);
 
             throw ValidationException::withMessages([
                 'code' => 'Kode setup tidak valid.',
             ]);
         }
 
-        $limiter->reset(self::LIMITER_SCOPE, $ip);
+        $limiter->reset(FixedWindowFailureLimiter::SCOPE_SETUP, $ip);
 
         return redirect()->route('login');
     }

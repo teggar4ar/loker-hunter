@@ -16,13 +16,15 @@ class FailedTwoFactorLoginResponse implements FailedTwoFactorLoginResponseContra
      * Create an HTTP response that represents the object.
      *
      * @param  Request  $request
-     * @return Response
      *
      * @throws ValidationException
      */
-    public function toResponse($request)
+    public function toResponse($request): Response
     {
-        $this->limiter->recordFailure('two-factor', (string) $request->ip());
+        $this->limiter->recordFailure(
+            FixedWindowFailureLimiter::SCOPE_TWO_FACTOR,
+            (string) $request->ip(),
+        );
 
         $message = __('The provided two factor authentication code was invalid.');
 

@@ -10,6 +10,12 @@ final class FixedWindowFailureLimiter
 
     public const int DEFAULT_WINDOW_SECONDS = 900;
 
+    public const string SCOPE_SETUP = 'setup';
+
+    public const string SCOPE_TWO_FACTOR = 'two-factor';
+
+    public const string SCOPE_CONFIRM_PASSWORD = 'confirm-password';
+
     public function __construct(
         private readonly Repository $cache,
         private readonly int $maxFailures = self::DEFAULT_MAX_FAILURES,

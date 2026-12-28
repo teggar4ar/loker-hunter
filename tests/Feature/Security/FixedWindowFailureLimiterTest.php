@@ -9,12 +9,12 @@ test('blocks after five failures within fifteen minutes', function () {
     $limiter = app(FixedWindowFailureLimiter::class);
 
     foreach (range(1, 4) as $attempt) {
-        expect($limiter->recordFailure('two-factor', '203.0.113.10'))->toBe($attempt);
-        expect($limiter->isBlocked('two-factor', '203.0.113.10'))->toBeFalse();
+        expect($limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, '203.0.113.10'))->toBe($attempt);
+        expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, '203.0.113.10'))->toBeFalse();
     }
 
-    expect($limiter->recordFailure('two-factor', '203.0.113.10'))->toBe(5);
-    expect($limiter->isBlocked('two-factor', '203.0.113.10'))->toBeTrue();
+    expect($limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, '203.0.113.10'))->toBe(5);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, '203.0.113.10'))->toBeTrue();
 });
 
 test('attempts while blocked do not extend the fixed window', function () {
@@ -24,19 +24,19 @@ test('attempts while blocked do not extend the fixed window', function () {
     $this->travelTo(now()->startOfSecond());
 
     foreach (range(1, 5) as $_) {
-        $limiter->recordFailure('two-factor', $ip);
+        $limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip);
     }
 
-    expect($limiter->isBlocked('two-factor', $ip))->toBeTrue();
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeTrue();
 
     $this->travel(800)->seconds();
-    $limiter->recordFailure('two-factor', $ip);
-    $limiter->recordFailure('two-factor', $ip);
-    expect($limiter->isBlocked('two-factor', $ip))->toBeTrue();
+    $limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip);
+    $limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeTrue();
 
     $this->travel(100)->seconds();
-    expect($limiter->isBlocked('two-factor', $ip))->toBeFalse();
-    expect($limiter->recordFailure('two-factor', $ip))->toBe(1);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeFalse();
+    expect($limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBe(1);
 });
 
 test('allows again after the window ends', function () {
@@ -46,15 +46,15 @@ test('allows again after the window ends', function () {
     $this->travelTo(now()->startOfSecond());
 
     foreach (range(1, 5) as $_) {
-        $limiter->recordFailure('two-factor', $ip);
+        $limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip);
     }
 
     $this->travel(899)->seconds();
-    expect($limiter->isBlocked('two-factor', $ip))->toBeTrue();
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeTrue();
 
     $this->travel(1)->seconds();
-    expect($limiter->isBlocked('two-factor', $ip))->toBeFalse();
-    expect($limiter->failures('two-factor', $ip))->toBe(0);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeFalse();
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBe(0);
 });
 
 test('separates scopes and ips and can reset', function () {
@@ -62,16 +62,16 @@ test('separates scopes and ips and can reset', function () {
     $ip = '203.0.113.13';
 
     foreach (range(1, 5) as $_) {
-        $limiter->recordFailure('two-factor', $ip);
+        $limiter->recordFailure(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip);
     }
 
-    expect($limiter->isBlocked('two-factor', $ip))->toBeTrue();
-    expect($limiter->isBlocked('setup', $ip))->toBeFalse();
-    expect($limiter->isBlocked('two-factor', '203.0.113.14'))->toBeFalse();
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeTrue();
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_SETUP, $ip))->toBeFalse();
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, '203.0.113.14'))->toBeFalse();
 
-    $limiter->reset('two-factor', $ip);
-    expect($limiter->isBlocked('two-factor', $ip))->toBeFalse();
-    expect($limiter->failures('two-factor', $ip))->toBe(0);
+    $limiter->reset(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip);
+    expect($limiter->isBlocked(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBeFalse();
+    expect($limiter->failures(FixedWindowFailureLimiter::SCOPE_TWO_FACTOR, $ip))->toBe(0);
 });
 
 test('database cache store restarts the window after nine hundred seconds', function () {
