@@ -3,11 +3,14 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\UpdateUserPassword;
+use App\Http\Responses\FailedPasswordConfirmationResponse as AppFailedPasswordConfirmationResponse;
 use App\Http\Responses\FailedTwoFactorLoginResponse as AppFailedTwoFactorLoginResponse;
 use App\Http\Responses\LoginResponse as AppLoginResponse;
+use App\Http\Responses\PasswordConfirmedResponse as AppPasswordConfirmedResponse;
 use App\Http\Responses\PasswordUpdateResponse as AppPasswordUpdateResponse;
 use App\Http\Responses\TwoFactorLoginResponse as AppTwoFactorLoginResponse;
 use App\Models\User;
+use App\Support\FixedWindowFailureLimiter;
 use App\Support\SafeNextPath;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -15,8 +18,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordConfirmationResponse;
 use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\LoginResponse;
+use Laravel\Fortify\Contracts\PasswordConfirmedResponse;
 use Laravel\Fortify\Contracts\PasswordUpdateResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Fortify;
@@ -30,6 +35,8 @@ class FortifyServiceProvider extends ServiceProvider
     {
         $this->app->singleton(PasswordUpdateResponse::class, AppPasswordUpdateResponse::class);
         $this->app->singleton(FailedTwoFactorLoginResponse::class, AppFailedTwoFactorLoginResponse::class);
+        $this->app->singleton(FailedPasswordConfirmationResponse::class, AppFailedPasswordConfirmationResponse::class);
+        $this->app->singleton(PasswordConfirmedResponse::class, AppPasswordConfirmedResponse::class);
         $this->app->singleton(LoginResponse::class, AppLoginResponse::class);
         $this->app->singleton(TwoFactorLoginResponse::class, AppTwoFactorLoginResponse::class);
     }
@@ -112,7 +119,15 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureRateLimiting(): void
     {
         RateLimiter::for('two-factor', function (Request $request) {
-            return Limit::perMinute(5)->by($request->session()->get('login.id'));
+            app(FixedWindowFailureLimiter::class)->ensureNotBlocked('two-factor', (string) $request->ip());
+
+            return Limit::none();
+        });
+
+        RateLimiter::for('confirm-password', function (Request $request) {
+            app(FixedWindowFailureLimiter::class)->ensureNotBlocked('confirm-password', (string) $request->ip());
+
+            return Limit::none();
         });
     }
 }

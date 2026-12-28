@@ -114,6 +114,7 @@ return [
 
     'limiters' => [
         'two-factor' => 'two-factor',
+        'confirm-password' => 'confirm-password',
     ],
 
     /*

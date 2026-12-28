@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Support\FixedWindowFailureLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use PragmaRX\Google2FA\Google2FA;
@@ -96,4 +97,70 @@ test('invalid two factor code and recovery code return the same error', function
         ->assertSessionHasErrors(['code' => $message]);
 
     $this->assertGuest();
+});
+
+test('two factor challenge blocks the sixth attempt per ip for a fixed fifteen minute window', function () {
+    $user = User::factory()->create();
+    $user->forceFill([
+        'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
+    $ip = '203.0.113.74';
+    $this->travelTo(now()->startOfSecond());
+
+    foreach (range(1, 5) as $_) {
+        $this->withSession(['login.id' => $user->id])
+            ->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->from(route('two-factor.login'))
+            ->post(route('two-factor.login.store'), ['code' => '000000'])
+            ->assertSessionHasErrors('code');
+    }
+
+    $this->travel(800)->seconds();
+
+    $this->withSession(['login.id' => $user->id])
+        ->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1'])
+        ->assertTooManyRequests();
+
+    $this->assertGuest();
+
+    $this->travel(100)->seconds();
+
+    $this->withSession(['login.id' => $user->id])
+        ->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1'])
+        ->assertRedirect(route('home', absolute: false));
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('two factor challenge resets the limiter after a valid code', function () {
+    $user = User::factory()->create();
+    $user->forceFill([
+        'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
+    $ip = '203.0.113.75';
+    $limiter = app(FixedWindowFailureLimiter::class);
+
+    foreach (range(1, 2) as $_) {
+        $this->withSession(['login.id' => $user->id])
+            ->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->from(route('two-factor.login'))
+            ->post(route('two-factor.login.store'), ['code' => '000000'])
+            ->assertSessionHasErrors('code');
+    }
+
+    expect($limiter->failures('two-factor', $ip))->toBe(2);
+
+    $this->withSession(['login.id' => $user->id])
+        ->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1'])
+        ->assertRedirect(route('home', absolute: false));
+
+    expect($limiter->failures('two-factor', $ip))->toBe(0);
+    expect($limiter->isBlocked('two-factor', $ip))->toBeFalse();
 });
