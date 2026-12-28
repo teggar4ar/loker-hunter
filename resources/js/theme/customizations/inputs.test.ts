@@ -66,7 +66,7 @@ describe('inputs customizations', () => {
         expect(inputLabelRoot).toHaveProperty(
             '&.MuiInputLabel-outlined.MuiInputLabel-shrink',
             expect.objectContaining({
-                transform: 'translate(12px, -9px) scale(0.857)',
+                transform: 'translate(12px, -9px) scale(0.75)',
             }),
         );
     });

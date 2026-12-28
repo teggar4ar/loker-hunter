@@ -453,7 +453,7 @@ export const inputsCustomizations: Components<Theme> = {
                     transform: 'translate(12px, 8px) scale(1)',
                 },
                 '&.MuiInputLabel-outlined.MuiInputLabel-shrink': {
-                    transform: 'translate(12px, -9px) scale(0.857)',
+                    transform: 'translate(12px, -9px) scale(0.75)',
                 },
             },
         },
