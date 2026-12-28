@@ -58,7 +58,7 @@ test('guests are redirected to login on application routes', function (string $u
     '/',
     '/dashboard',
     '/settings',
-    '/settings/operasional',
+    '/settings/operational',
     '/settings/security',
 ]);
 

@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Settings\ConfigurationStatus;
 use App\Settings\SettingDefinitions;
+use App\Settings\SettingsSnapshot;
 use App\Settings\SettingsStore;
+use App\Settings\SettingsValidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class OperationalController extends Controller
 {
@@ -18,11 +21,12 @@ class OperationalController extends Controller
      */
     public function edit(SettingsStore $store): Response
     {
-        $snapshot = $store->snapshot();
+        $overrides = $store->overrides();
+        $snapshot = SettingsSnapshot::fromOverrides($overrides);
 
-        return Inertia::render('settings/operasional', [
+        return Inertia::render('settings/operational', [
             'values' => $snapshot->values,
-            'overrides' => $store->overrides(),
+            'overrides' => $overrides,
             'definitions' => $this->definitions(),
             'status' => ConfigurationStatus::resolve()->toArray(),
         ]);
@@ -33,7 +37,13 @@ class OperationalController extends Controller
      */
     public function update(Request $request, SettingsStore $store): RedirectResponse
     {
-        $store->saveSection(SettingDefinitions::SECTION_OPERATIONAL, $request->all());
+        $validated = SettingsValidator::validateSection(
+            SettingDefinitions::SECTION_OPERATIONAL,
+            $request->except(['_token', '_method']),
+            $store->overrides(),
+        );
+
+        $store->saveSection(SettingDefinitions::SECTION_OPERATIONAL, $validated);
 
         return redirect()->back()->with('status', 'Setelan operasional disimpan.');
     }
@@ -43,11 +53,11 @@ class OperationalController extends Controller
      */
     public function reset(SettingsStore $store, string $key): RedirectResponse
     {
-        if (SettingDefinitions::findInSection($key, SettingDefinitions::SECTION_OPERATIONAL) === null) {
+        try {
+            $store->resetKey(SettingDefinitions::SECTION_OPERATIONAL, $key);
+        } catch (InvalidArgumentException) {
             abort(404, 'Kunci pengaturan tidak dikenal untuk bagian Operasional.');
         }
-
-        $store->resetKey(SettingDefinitions::SECTION_OPERATIONAL, $key);
 
         return redirect()->back()->with('status', 'Setelan operasional direset.');
     }
@@ -68,6 +78,10 @@ class OperationalController extends Controller
         $definitions = [];
 
         foreach (SettingDefinitions::definitions() as $definition) {
+            if ($definition['section'] !== SettingDefinitions::SECTION_OPERATIONAL) {
+                continue;
+            }
+
             $definitions[] = [
                 'key' => $definition['key'],
                 'label' => $definition['label'],

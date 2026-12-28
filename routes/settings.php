@@ -6,14 +6,14 @@ use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
-    Route::redirect('settings', '/settings/operasional')->name('settings.index');
+    Route::redirect('settings', '/settings/operational')->name('settings.index');
 
-    Route::get('settings/operasional', [OperationalController::class, 'edit'])
-        ->name('settings.operasional.edit');
-    Route::put('settings/operasional', [OperationalController::class, 'update'])
-        ->name('settings.operasional.update');
-    Route::delete('settings/operasional/{key}', [OperationalController::class, 'reset'])
-        ->name('settings.operasional.reset');
+    Route::get('settings/operational', [OperationalController::class, 'edit'])
+        ->name('settings.operational.edit');
+    Route::put('settings/operational', [OperationalController::class, 'update'])
+        ->name('settings.operational.update');
+    Route::delete('settings/operational/{key}', [OperationalController::class, 'reset'])
+        ->name('settings.operational.reset');
 
     Route::get('settings/security', [SecurityController::class, 'edit'])
         ->middleware(RequirePassword::class)

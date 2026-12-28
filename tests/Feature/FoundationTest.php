@@ -61,7 +61,7 @@ test('settings redirects to operational', function () {
 
     $this->actingAs($user)
         ->get('/settings')
-        ->assertRedirect('/settings/operasional');
+        ->assertRedirect('/settings/operational');
 });
 
 test('password update route uses fortify endpoint', function () {
