@@ -395,7 +395,7 @@ export const inputsCustomizations: Components<Theme> = {
                     borderColor: gray[400],
                 },
                 [`&.${outlinedInputClasses.focused}`]: {
-                    outline: `3px solid ${alpha(brand[500], 0.5)}`,
+                    boxShadow: `0 0 0 3px ${alpha(brand[500], 0.5)}`,
                 },
                 [`&.${outlinedInputClasses.focused} .${outlinedInputClasses.notchedOutline}`]:
                     {

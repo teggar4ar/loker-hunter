@@ -31,6 +31,13 @@ describe('inputs customizations', () => {
             '&.Mui-error .MuiOutlinedInput-notchedOutline',
         );
         expect(rootStyles).toHaveProperty('&.Mui-focused');
+        const focusedStyles = (rootStyles as Record<string, unknown>)[
+            '&.Mui-focused'
+        ];
+        expect(focusedStyles).toHaveProperty('boxShadow');
+        expect((focusedStyles as { boxShadow: string }).boxShadow).toContain(
+            '0 0 0 3px',
+        );
     });
 
     it('uses compact medium and small input heights with 8x12 input padding', () => {
