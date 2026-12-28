@@ -61,6 +61,18 @@ Requirement dan desain lengkap ada di `docs/srs.md` (v2.0) dan `docs/sdd.md`
 5. Trust root CA Caddy dev (lihat bagian berikut), lalu buka
    `https://localhost` di browser. Halaman login ada di `https://localhost/login`.
 
+    Saat start pertama tanpa akun, container `web` mencetak kode setup ke log.
+    Ambil kode itu, lalu buka `https://localhost/setup` untuk membuat akun
+    pertama:
+
+    ```bash
+    docker compose logs web | grep 'Kode setup'
+    ```
+
+    Bila perlu kode baru (misalnya kode lama hilang), jalankan
+    `docker compose run --rm --no-deps -T web php artisan setup-code:issue`;
+    kode lama akan dibatalkan. Perintah ini menolak bila akun sudah ada.
+
 ### HTTPS lokal dan trust root CA Caddy dev
 
 Caddy dev memakai `tls internal` untuk `https://localhost`. Root CA dibuat sekali
@@ -250,6 +262,16 @@ Dari root direktori deploy:
 
     `caddy`, `web`, dan `db` sehat; `worker` dan `collector` berjalan. `curl`
     mengembalikan `ok` bila database terjangkau, atau `gagal` bila tidak.
+
+    Saat start pertama tanpa akun, `web` mencetak kode setup ke log:
+
+    ```bash
+    docker compose -f compose.yaml logs web | grep 'Kode setup'
+    ```
+
+    Buka `https://<domain>/setup` untuk membuat akun pertama memakai kode
+    tersebut. Bila perlu kode manual selama belum ada akun, jalankan
+    `docker compose -f compose.yaml run --rm web php artisan setup-code:issue`.
 
 ### Deploy versi baru
 
