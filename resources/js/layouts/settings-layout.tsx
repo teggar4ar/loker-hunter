@@ -42,6 +42,11 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         >
                             <ListItemText primary="Operasional" />
                         </ListItemButton>
+                        <ListItemButton
+                            onClick={() => router.visit(route('security.edit'))}
+                        >
+                            <ListItemText primary="Keamanan" />
+                        </ListItemButton>
                     </List>
                 </Paper>
                 <Box>{children}</Box>
