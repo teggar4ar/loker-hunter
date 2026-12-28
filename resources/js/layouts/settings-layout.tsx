@@ -1,6 +1,7 @@
 import {
     Box,
     List,
+    ListItem,
     ListItemButton,
     ListItemText,
     Paper,
@@ -34,19 +35,27 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                     sx={{ p: 1 }}
                 >
                     <List disablePadding>
-                        <ListItemButton
-                            onClick={() =>
-                                router.visit(route('settings.operational.edit'))
-                            }
-                            selected
-                        >
-                            <ListItemText primary="Operasional" />
-                        </ListItemButton>
-                        <ListItemButton
-                            onClick={() => router.visit(route('security.edit'))}
-                        >
-                            <ListItemText primary="Keamanan" />
-                        </ListItemButton>
+                        <ListItem disablePadding>
+                            <ListItemButton
+                                onClick={() =>
+                                    router.visit(
+                                        route('settings.operational.edit'),
+                                    )
+                                }
+                                selected
+                            >
+                                <ListItemText primary="Operasional" />
+                            </ListItemButton>
+                        </ListItem>
+                        <ListItem disablePadding>
+                            <ListItemButton
+                                onClick={() =>
+                                    router.visit(route('security.edit'))
+                                }
+                            >
+                                <ListItemText primary="Keamanan" />
+                            </ListItemButton>
+                        </ListItem>
                     </List>
                 </Paper>
                 <Box sx={{ minWidth: 0 }}>{children}</Box>

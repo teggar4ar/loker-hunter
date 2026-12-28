@@ -6,7 +6,6 @@ import {
     Paper,
     Stack,
     TextField,
-    Typography,
 } from '@mui/material';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -175,29 +174,11 @@ function OperationalForm({ values, overrides, definitions }: FormProps) {
 
                         return (
                             <Box key={definition.key}>
-                                <Stack
-                                    direction="row"
-                                    spacing={1}
-                                    sx={{
-                                        alignItems: 'center',
-                                        mb: 1,
-                                    }}
-                                >
-                                    <Typography
-                                        variant="caption"
-                                        component="label"
-                                        htmlFor={inputId}
-                                        sx={{
-                                            display: 'block',
-                                            fontWeight: 500,
-                                        }}
-                                    >
-                                        {definition.label}
-                                    </Typography>
-                                    {isOverride ? (
+                                {isOverride ? (
+                                    <Box sx={{ mb: 1 }}>
                                         <Chip size="small" label="Override" />
-                                    ) : null}
-                                </Stack>
+                                    </Box>
+                                ) : null}
                                 <Stack
                                     direction={{ xs: 'column', sm: 'row' }}
                                     spacing={2}
@@ -211,6 +192,7 @@ function OperationalForm({ values, overrides, definitions }: FormProps) {
                                     <TextField
                                         id={inputId}
                                         name={definition.key}
+                                        label={definition.label}
                                         value={value}
                                         onChange={(event) =>
                                             setData(

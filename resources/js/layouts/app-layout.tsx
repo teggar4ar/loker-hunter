@@ -9,6 +9,7 @@ import {
     Drawer,
     IconButton,
     List,
+    ListItem,
     ListItemButton,
     ListItemText,
     Toolbar,
@@ -41,6 +42,9 @@ function NavContent({
     onNavigate,
     onLogout,
 }: NavContentProps) {
+    const isSettingsActive =
+        currentPath === '/settings' || currentPath.startsWith('/settings/');
+
     return (
         <Box
             sx={{
@@ -50,7 +54,7 @@ function NavContent({
                 p: 1,
             }}
         >
-            <Typography variant="h6" component="div" sx={{ px: 1, py: 1.5 }}>
+            <Typography variant="h6" component="div" sx={{ px: 1, py: 1 }}>
                 Loker Hunter
             </Typography>
             <List
@@ -58,40 +62,40 @@ function NavContent({
                 aria-label="Navigasi utama"
                 sx={{ flexGrow: 1 }}
             >
-                <ListItemButton
-                    component={NavLink}
-                    href={route('home')}
-                    selected={currentPath === '/'}
-                    aria-current={currentPath === '/' ? 'page' : undefined}
-                    onClick={onNavigate}
-                >
-                    <ListItemText primary="Daftar" />
-                </ListItemButton>
-                <ListItemButton disabled>
-                    <ListItemText primary="Profil" />
-                    <Chip label="Segera" />
-                </ListItemButton>
-                <ListItemButton disabled>
-                    <ListItemText primary="Sumber" />
-                    <Chip label="Segera" />
-                </ListItemButton>
-                <ListItemButton
-                    component={NavLink}
-                    href={route('settings.index')}
-                    selected={
-                        currentPath === '/settings' ||
-                        currentPath.startsWith('/settings/')
-                    }
-                    aria-current={
-                        currentPath === '/settings' ||
-                        currentPath.startsWith('/settings/')
-                            ? 'page'
-                            : undefined
-                    }
-                    onClick={onNavigate}
-                >
-                    <ListItemText primary="Pengaturan" />
-                </ListItemButton>
+                <ListItem disablePadding>
+                    <ListItemButton
+                        component={NavLink}
+                        href={route('home')}
+                        selected={currentPath === '/'}
+                        aria-current={currentPath === '/' ? 'page' : undefined}
+                        onClick={onNavigate}
+                    >
+                        <ListItemText primary="Daftar" />
+                    </ListItemButton>
+                </ListItem>
+                <ListItem disablePadding>
+                    <ListItemButton disabled>
+                        <ListItemText primary="Profil" />
+                        <Chip label="Segera" />
+                    </ListItemButton>
+                </ListItem>
+                <ListItem disablePadding>
+                    <ListItemButton disabled>
+                        <ListItemText primary="Sumber" />
+                        <Chip label="Segera" />
+                    </ListItemButton>
+                </ListItem>
+                <ListItem disablePadding>
+                    <ListItemButton
+                        component={NavLink}
+                        href={route('settings.index')}
+                        selected={isSettingsActive}
+                        aria-current={isSettingsActive ? 'page' : undefined}
+                        onClick={onNavigate}
+                    >
+                        <ListItemText primary="Pengaturan" />
+                    </ListItemButton>
+                </ListItem>
             </List>
             <Box
                 sx={{
@@ -153,28 +157,26 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     onLogout={logout}
                 />
             </Drawer>
-            {open ? (
-                <Drawer
-                    variant="temporary"
-                    open
-                    onClose={() => setOpen(false)}
-                    slotProps={{
-                        paper: {
-                            sx: {
-                                width: drawerWidth,
-                                boxSizing: 'border-box',
-                            },
+            <Drawer
+                variant="temporary"
+                open={open}
+                onClose={() => setOpen(false)}
+                slotProps={{
+                    paper: {
+                        sx: {
+                            width: drawerWidth,
+                            boxSizing: 'border-box',
                         },
-                    }}
-                >
-                    <NavContent
-                        currentPath={currentPath}
-                        username={auth.user?.username}
-                        onNavigate={() => setOpen(false)}
-                        onLogout={logout}
-                    />
-                </Drawer>
-            ) : null}
+                    },
+                }}
+            >
+                <NavContent
+                    currentPath={currentPath}
+                    username={auth.user?.username}
+                    onNavigate={() => setOpen(false)}
+                    onLogout={logout}
+                />
+            </Drawer>
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 <AppBar
                     position="sticky"

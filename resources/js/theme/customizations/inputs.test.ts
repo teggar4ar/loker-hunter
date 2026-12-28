@@ -34,7 +34,10 @@ describe('inputs customizations', () => {
     });
 
     it('uses compact medium and small input heights with 8x12 input padding', () => {
-        expect(outlined?.input).toEqual({ padding: '8px 12px' });
+        expect(outlined?.input).toEqual({
+            padding: '8px 12px',
+            lineHeight: '20px',
+        });
         const variants = (
             rootStyles as {
                 variants?: Array<{
@@ -53,8 +56,8 @@ describe('inputs customizations', () => {
         ).toBe('2.25rem');
     });
 
-    it('positions outlined floating labels without FormLabel spacing offsets', () => {
-        expect(inputsCustomizations.MuiFormLabel).toBeUndefined();
+    it('positions outlined floating labels and keeps FormLabel styling', () => {
+        expect(inputsCustomizations.MuiFormLabel).toBeDefined();
         expect(inputLabelRoot).toHaveProperty(
             '&.MuiInputLabel-outlined',
             expect.objectContaining({
@@ -64,7 +67,7 @@ describe('inputs customizations', () => {
         expect(inputLabelRoot).toHaveProperty(
             '&.MuiInputLabel-outlined.MuiInputLabel-shrink',
             expect.objectContaining({
-                transform: 'translate(12px, -9px) scale(0.75)',
+                transform: 'translate(12px, -9px) scale(0.857)',
             }),
         );
     });

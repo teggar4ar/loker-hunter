@@ -62,7 +62,6 @@ export default function PasswordInput({
                                     setShowPassword((previous) => !previous)
                                 }
                                 edge="end"
-                                tabIndex={-1}
                                 size="small"
                                 type="button"
                             >

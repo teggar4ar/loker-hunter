@@ -383,6 +383,7 @@ export const inputsCustomizations: Components<Theme> = {
         styleOverrides: {
             input: {
                 padding: '8px 12px',
+                lineHeight: '20px',
             },
             root: ({ theme }) => ({
                 color: (theme.vars || theme).palette.text.primary,
@@ -454,9 +455,17 @@ export const inputsCustomizations: Components<Theme> = {
                     transform: 'translate(12px, 8px) scale(1)',
                 },
                 '&.MuiInputLabel-outlined.MuiInputLabel-shrink': {
-                    transform: 'translate(12px, -9px) scale(0.75)',
+                    transform: 'translate(12px, -9px) scale(0.857)',
                 },
             },
+        },
+    },
+    MuiFormLabel: {
+        styleOverrides: {
+            root: ({ theme }) => ({
+                typography: theme.typography.caption,
+                marginBottom: 8,
+            }),
         },
     },
 };
