@@ -2,9 +2,9 @@
 
 ## Repo shape
 
-- `docs/srs.md` — source of truth for **what** the system must do (SRS v2.0).
-- `docs/sdd.md` — **how** it is designed (SDD v0.12, decisions E1–E61).
-- `docs/CHANGELOG.md` — history of doc/design changes (D.1–D.13); not binding.
+- `docs/srs.md` — source of truth for **what** the system must do (SRS v2.1).
+- `docs/sdd.md` — **how** it is designed (SDD v0.13, decisions E1–E61).
+- `docs/CHANGELOG.md` — history of doc/design changes (D.1–D.14); not binding.
 - All docs are written in Indonesian.
 - Laravel 13 + Inertia/React/TS/Vite + Fortify scaffold exists (Fase 1: MUI + `ziggy-js`, Tailwind/Wayfinder removed), not the SDD implementation. Only auth/security/dashboard exists; no collector/pipeline/notifier/core app.
 

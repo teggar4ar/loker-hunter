@@ -3,8 +3,8 @@
 Loker Hunter adalah asisten penemuan dan analisis lowongan kerja pribadi:
 mengumpulkan lowongan dari halaman karier perusahaan, menilai kecocokannya
 dengan profil pemilik, menampilkannya di web, dan mengirim notifikasi email.
-Requirement dan desain lengkap ada di `docs/srs.md` (v2.0) dan `docs/sdd.md`
-(v0.11).
+Requirement dan desain lengkap ada di `docs/srs.md` (v2.1) dan `docs/sdd.md`
+(v0.13).
 
 > [!NOTE]
 > Repositori ini baru memuat fondasi aplikasi dan lingkungan dev: autentikasi
