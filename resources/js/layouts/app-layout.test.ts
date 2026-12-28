@@ -1,7 +1,16 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AppLayout from '@/layouts/app-layout';
+
+const mocks = vi.hoisted(() => ({
+    post: vi.fn(),
+    visit: vi.fn(),
+}));
+
+const buttons = vi.hoisted(
+    () => [] as Array<{ label: string; onClick?: () => void }>,
+);
 
 vi.mock('@inertiajs/react', async () => {
     const { createElement: h } = await import('react');
@@ -9,10 +18,32 @@ vi.mock('@inertiajs/react', async () => {
     return {
         Link: ({ children, href }: { children?: ReactNode; href: string }) =>
             h('a', { href }, children),
-        router: { post: vi.fn(), visit: vi.fn() },
+        router: mocks,
         usePage: () => ({
             props: { auth: { user: { id: 1, username: 'pemilik' } } },
         }),
+    };
+});
+
+vi.mock('@mui/material', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@mui/material')>();
+    const { createElement: h } = await import('react');
+
+    return {
+        ...actual,
+        Button: ({
+            children,
+            onClick,
+        }: {
+            children?: ReactNode;
+            onClick?: () => void;
+        }) => {
+            if (typeof children === 'string') {
+                buttons.push({ label: children, onClick });
+            }
+
+            return h('button', null, children);
+        },
     };
 });
 
@@ -21,6 +52,12 @@ vi.mock('ziggy-js', () => ({
 }));
 
 describe('AppLayout', () => {
+    beforeEach(() => {
+        buttons.length = 0;
+        mocks.post.mockClear();
+        mocks.visit.mockClear();
+    });
+
     it('shows Daftar and Keluar navigation for the authenticated user', () => {
         const html = renderToStaticMarkup(
             createElement(AppLayout, null, 'Isi halaman'),
@@ -30,5 +67,14 @@ describe('AppLayout', () => {
         expect(html).toContain('href="/home"');
         expect(html).toContain('Keluar');
         expect(html).toContain('pemilik');
+
+        const daftar = buttons.find((button) => button.label === 'Daftar');
+        const keluar = buttons.find((button) => button.label === 'Keluar');
+
+        daftar?.onClick?.();
+        keluar?.onClick?.();
+
+        expect(mocks.visit).toHaveBeenCalledWith('/home');
+        expect(mocks.post).toHaveBeenCalledWith('/logout');
     });
 });
