@@ -382,28 +382,30 @@ export const inputsCustomizations: Components<Theme> = {
     MuiOutlinedInput: {
         styleOverrides: {
             input: {
-                padding: 0,
+                padding: '8px 12px',
             },
             root: ({ theme }) => ({
-                padding: '8px 12px',
                 color: (theme.vars || theme).palette.text.primary,
                 borderRadius: (theme.vars || theme).shape.borderRadius,
-                border: `1px solid ${(theme.vars || theme).palette.divider}`,
                 backgroundColor: (theme.vars || theme).palette.background
                     .default,
-                transition: 'border 120ms ease-in',
-                '&:hover': {
+                transition: 'border-color 120ms ease-in',
+                [`&:hover .${outlinedInputClasses.notchedOutline}`]: {
                     borderColor: gray[400],
                 },
                 [`&.${outlinedInputClasses.focused}`]: {
                     outline: `3px solid ${alpha(brand[500], 0.5)}`,
-                    borderColor: brand[400],
                 },
-                '&.Mui-error': {
-                    borderColor: (theme.vars || theme).palette.error.main,
-                },
+                [`&.${outlinedInputClasses.focused} .${outlinedInputClasses.notchedOutline}`]:
+                    {
+                        borderColor: brand[400],
+                    },
+                [`&.${outlinedInputClasses.error} .${outlinedInputClasses.notchedOutline}`]:
+                    {
+                        borderColor: (theme.vars || theme).palette.error.main,
+                    },
                 ...theme.applyStyles('dark', {
-                    '&:hover': {
+                    [`&:hover .${outlinedInputClasses.notchedOutline}`]: {
                         borderColor: gray[500],
                     },
                 }),
@@ -426,9 +428,10 @@ export const inputsCustomizations: Components<Theme> = {
                     },
                 ],
             }),
-            notchedOutline: {
-                border: 'none',
-            },
+            notchedOutline: ({ theme }) => ({
+                borderColor: (theme.vars || theme).palette.divider,
+                transition: 'border-color 120ms ease-in',
+            }),
         },
     },
     MuiInputAdornment: {
@@ -441,12 +444,19 @@ export const inputsCustomizations: Components<Theme> = {
             }),
         },
     },
-    MuiFormLabel: {
+    MuiInputLabel: {
         styleOverrides: {
-            root: ({ theme }) => ({
-                typography: theme.typography.caption,
-                marginBottom: 8,
-            }),
+            root: {
+                '&.MuiInputLabel-outlined': {
+                    transform: 'translate(12px, 10px) scale(1)',
+                },
+                '&.MuiInputLabel-outlined.MuiInputLabel-sizeSmall': {
+                    transform: 'translate(12px, 8px) scale(1)',
+                },
+                '&.MuiInputLabel-outlined.MuiInputLabel-shrink': {
+                    transform: 'translate(12px, -9px) scale(0.75)',
+                },
+            },
         },
     },
 };

@@ -1,32 +1,20 @@
-import {
-    Alert,
-    Button,
-    FormControl,
-    FormHelperText,
-    FormLabel,
-    OutlinedInput,
-    Stack,
-} from '@mui/material';
+import { Alert, Button, Stack, TextField } from '@mui/material';
 import { Form, Head } from '@inertiajs/react';
 import { route } from 'ziggy-js';
 import PasswordInput from '@/components/password-input';
-
 type Props = {
     status?: string;
     next?: string;
 };
-
 export default function Login({ status, next }: Props) {
     return (
         <>
             <Head title="Masuk" />
-
             {status ? (
                 <Alert severity="success" sx={{ mb: 2 }}>
                     {status}
                 </Alert>
             ) : null}
-
             <Form
                 action={route('login.store')}
                 method="post"
@@ -37,26 +25,19 @@ export default function Login({ status, next }: Props) {
                         {next ? (
                             <input type="hidden" name="next" value={next} />
                         ) : null}
-
-                        <FormControl fullWidth error={Boolean(errors.username)}>
-                            <FormLabel htmlFor="username">Username</FormLabel>
-                            <OutlinedInput
-                                id="username"
-                                type="text"
-                                name="username"
-                                required
-                                autoFocus
-                                autoComplete="username"
-                                placeholder="Masukkan username"
-                                error={Boolean(errors.username)}
-                            />
-                            {errors.username ? (
-                                <FormHelperText>
-                                    {errors.username}
-                                </FormHelperText>
-                            ) : null}
-                        </FormControl>
-
+                        <TextField
+                            id="username"
+                            type="text"
+                            name="username"
+                            label="Username"
+                            required
+                            autoFocus
+                            autoComplete="username"
+                            placeholder="Masukkan username"
+                            error={Boolean(errors.username)}
+                            helperText={errors.username}
+                            fullWidth
+                        />
                         <PasswordInput
                             id="password"
                             name="password"
@@ -67,7 +48,6 @@ export default function Login({ status, next }: Props) {
                             error={Boolean(errors.password)}
                             helperText={errors.password}
                         />
-
                         <Button
                             type="submit"
                             variant="contained"
@@ -82,7 +62,6 @@ export default function Login({ status, next }: Props) {
         </>
     );
 }
-
 Login.layout = {
     title: 'Masuk ke akun Anda',
     description: 'Masukkan username dan password untuk melanjutkan.',

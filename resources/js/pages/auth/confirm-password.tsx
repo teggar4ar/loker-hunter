@@ -2,12 +2,10 @@ import { Button, Stack } from '@mui/material';
 import { Form, Head } from '@inertiajs/react';
 import { route } from 'ziggy-js';
 import PasswordInput from '@/components/password-input';
-
 export default function ConfirmPassword() {
     return (
         <>
-            <Head title="Confirm password" />
-
+            <Head title="Konfirmasi password" />
             <Form
                 action={route('password.confirm.store')}
                 method="post"
@@ -19,13 +17,12 @@ export default function ConfirmPassword() {
                             id="password"
                             name="password"
                             label="Password"
-                            placeholder="Password"
+                            placeholder="Masukkan password"
                             autoComplete="current-password"
                             autoFocus
                             error={Boolean(errors.password)}
                             helperText={errors.password}
                         />
-
                         <Button
                             type="submit"
                             variant="contained"
@@ -33,7 +30,7 @@ export default function ConfirmPassword() {
                             disabled={processing}
                             data-test="confirm-password-button"
                         >
-                            Confirm password
+                            Konfirmasi password
                         </Button>
                     </Stack>
                 )}
@@ -41,9 +38,8 @@ export default function ConfirmPassword() {
         </>
     );
 }
-
 ConfirmPassword.layout = {
-    title: 'Confirm password',
+    title: 'Konfirmasi password',
     description:
-        'This is a secure area of the application. Please confirm your password before continuing.',
+        'Area ini dilindungi. Konfirmasi password Anda sebelum melanjutkan.',
 };

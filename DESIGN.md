@@ -60,18 +60,18 @@ Palet pendukung: **amber** (orange 50–900: `#fffbf0`, `#fdf1ce`, `#fce49c`, `#
 
 Keluarga huruf tunggal: **Inter** (self-host, fallback `sans-serif`). Basis 16px (rem).
 
-| Gaya      | Ukuran | Berat | Tinggi baris | Catatan                                            |
-| --------- | ------ | ----- | ------------ | -------------------------------------------------- |
-| h1        | 48px   | 600   | 1.2          | Jarak huruf −0.5px                                 |
-| h2        | 36px   | 600   | 1.2          |                                                    |
-| h3        | 30px   | 400   | 1.2          |                                                    |
-| h4        | 24px   | 600   | 1.5          |                                                    |
-| h5        | 20px   | 600   |              |                                                    |
-| h6        | 18px   | 600   |              |                                                    |
-| subtitle1 | 18px   | 400   |              |                                                    |
-| subtitle2 | 14px   | 500   |              |                                                    |
-| body1     | 14px   | 400   |              | Teks isi utama                                     |
-| body2     | 14px   | 400   |              | Label item daftar memakai berat 500                |
+| Gaya      | Ukuran | Berat | Tinggi baris | Catatan                                                                |
+| --------- | ------ | ----- | ------------ | ---------------------------------------------------------------------- |
+| h1        | 48px   | 600   | 1.2          | Jarak huruf −0.5px                                                     |
+| h2        | 36px   | 600   | 1.2          |                                                                        |
+| h3        | 30px   | 400   | 1.2          |                                                                        |
+| h4        | 24px   | 600   | 1.5          |                                                                        |
+| h5        | 20px   | 600   |              |                                                                        |
+| h6        | 18px   | 600   |              |                                                                        |
+| subtitle1 | 18px   | 400   |              |                                                                        |
+| subtitle2 | 14px   | 500   |              |                                                                        |
+| body1     | 14px   | 400   |              | Teks isi utama                                                         |
+| body2     | 14px   | 400   |              | Label item daftar memakai berat 500                                    |
 | caption   | 12px   | 400   |              | Label mengambang saat mengecil, teks chip, subjudul daftar (berat 500) |
 
 Hierarki dibangun dari ukuran dan berat (600 untuk judul, 500 untuk label/tautan/aksi, 400 untuk isi). Tidak ada huruf kapital paksa. Label form memakai floating label Material UI: teks label berada di dalam field dan mengecil ke garis atas saat fokus atau terisi; label di atas field tidak lagi dipakai. Label chip dan teks tombol mengikuti ukuran isi, bukan judul.

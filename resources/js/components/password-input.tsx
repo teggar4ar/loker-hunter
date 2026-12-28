@@ -1,16 +1,8 @@
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
-import {
-    FormControl,
-    FormHelperText,
-    FormLabel,
-    IconButton,
-    InputAdornment,
-    OutlinedInput,
-} from '@mui/material';
+import { IconButton, InputAdornment, TextField } from '@mui/material';
 import type { ReactNode, Ref } from 'react';
 import { useState } from 'react';
-
 type Props = {
     id: string;
     name: string;
@@ -24,7 +16,6 @@ type Props = {
     inputRef?: Ref<HTMLInputElement>;
     passwordRules?: string;
 };
-
 export default function PasswordInput({
     id,
     name,
@@ -39,46 +30,52 @@ export default function PasswordInput({
     passwordRules,
 }: Props) {
     const [showPassword, setShowPassword] = useState(false);
-
     return (
-        <FormControl fullWidth error={error}>
-            <FormLabel htmlFor={id}>{label}</FormLabel>
-            <OutlinedInput
-                id={id}
-                name={name}
-                inputRef={inputRef}
-                type={showPassword ? 'text' : 'password'}
-                placeholder={placeholder}
-                autoComplete={autoComplete}
-                autoFocus={autoFocus}
-                error={error}
-                required={required}
-                inputProps={
-                    passwordRules ? { passwordrules: passwordRules } : undefined
-                }
-                endAdornment={
-                    <InputAdornment position="end">
-                        <IconButton
-                            aria-label={
-                                showPassword ? 'Hide password' : 'Show password'
-                            }
-                            onClick={() =>
-                                setShowPassword((previous) => !previous)
-                            }
-                            edge="end"
-                            tabIndex={-1}
-                            size="small"
-                        >
-                            {showPassword ? (
-                                <VisibilityOff fontSize="small" />
-                            ) : (
-                                <Visibility fontSize="small" />
-                            )}
-                        </IconButton>
-                    </InputAdornment>
-                }
-            />
-            {helperText ? <FormHelperText>{helperText}</FormHelperText> : null}
-        </FormControl>
+        <TextField
+            id={id}
+            name={name}
+            label={label}
+            type={showPassword ? 'text' : 'password'}
+            placeholder={placeholder}
+            autoComplete={autoComplete}
+            autoFocus={autoFocus}
+            required={required}
+            error={error}
+            helperText={helperText}
+            inputRef={inputRef}
+            fullWidth
+            variant="outlined"
+            slotProps={{
+                htmlInput: passwordRules
+                    ? { passwordrules: passwordRules }
+                    : undefined,
+                input: {
+                    endAdornment: (
+                        <InputAdornment position="end">
+                            <IconButton
+                                aria-label={
+                                    showPassword
+                                        ? 'Sembunyikan password'
+                                        : 'Tampilkan password'
+                                }
+                                onClick={() =>
+                                    setShowPassword((previous) => !previous)
+                                }
+                                edge="end"
+                                tabIndex={-1}
+                                size="small"
+                                type="button"
+                            >
+                                {showPassword ? (
+                                    <VisibilityOff fontSize="small" />
+                                ) : (
+                                    <Visibility fontSize="small" />
+                                )}
+                            </IconButton>
+                        </InputAdornment>
+                    ),
+                },
+            }}
+        />
     );
 }
