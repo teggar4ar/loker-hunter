@@ -82,22 +82,15 @@ class SettingsStore
 
     public function resetKey(string $section, string $key): SettingsSnapshot
     {
-        $definition = SettingDefinitions::find($key);
-
-        if ($definition === null || $definition['section'] !== $section) {
+        if (SettingDefinitions::findInSection($key, $section) === null) {
             throw new InvalidArgumentException('Kunci pengaturan tidak dikenal untuk bagian ini.');
         }
 
         $snapshot = DB::transaction(function () use ($key): SettingsSnapshot {
-            $values = SettingDefinitions::defaults();
+            $overrides = $this->readOverrides(true);
+            unset($overrides[$key]);
 
-            foreach ($this->readOverrides(true) as $overrideKey => $value) {
-                if ($overrideKey !== $key) {
-                    $values[$overrideKey] = $value;
-                }
-            }
-
-            SettingsValidator::validateValues($values);
+            SettingsValidator::validateValues(SettingDefinitions::effectiveValues($overrides));
 
             Setting::query()->whereKey($key)->delete();
 

@@ -92,17 +92,7 @@ class SettingsValidator
             return ['normalized' => [], 'errors' => $errors];
         }
 
-        $effective = SettingDefinitions::defaults();
-
-        foreach ($currentOverrides as $key => $value) {
-            if (array_key_exists($key, $effective)) {
-                $effective[$key] = $value;
-            }
-        }
-
-        foreach ($normalized as $key => $value) {
-            $effective[$key] = $value;
-        }
+        $effective = SettingDefinitions::effectiveValues(array_replace($currentOverrides, $normalized));
 
         return ['normalized' => $normalized, 'errors' => self::validateRelations($effective)];
     }
@@ -114,11 +104,7 @@ class SettingsValidator
     private static function validateRelations(array $effective): array
     {
         $errors = [];
-        $messages = [
-            SettingDefinitions::KEY_BUDGET_TARGET_USD => 'Target biaya bulanan tidak boleh melebihi cap biaya bulanan.',
-            SettingDefinitions::KEY_BUDGET_CAP_USD => 'Cap biaya bulanan tidak boleh lebih kecil dari target biaya bulanan.',
-            SettingDefinitions::KEY_BUDGET_WARNING_PCT => 'Ambang peringatan biaya harus kurang dari 100.',
-        ];
+        $messages = SettingDefinitions::relationMessages();
 
         foreach (SettingDefinitions::relations() as $relation) {
             $left = $effective[$relation['left']] ?? null;

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use LogicException;
 
 /**
  * @property int $id
@@ -22,6 +23,17 @@ class SettingVersion extends Model
     use HasFactory;
 
     public const UPDATED_AT = null;
+
+    protected static function booted(): void
+    {
+        static::updating(static function (): never {
+            throw new LogicException('Baris versi pengaturan bersifat append-only.');
+        });
+
+        static::deleting(static function (): never {
+            throw new LogicException('Baris versi pengaturan bersifat append-only.');
+        });
+    }
 
     /**
      * Get the attributes that should be cast.

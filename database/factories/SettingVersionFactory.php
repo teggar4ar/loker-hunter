@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\SettingVersion;
+use App\Settings\SettingsSnapshot;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -17,18 +18,12 @@ class SettingVersionFactory extends Factory
      */
     public function definition(): array
     {
-        $snapshot = [
-            'operational.ai_daily_cap' => 100,
-            'operational.budget_cap_usd' => '15.00',
-            'operational.budget_target_usd' => '10.00',
-            'operational.budget_warning_pct' => 80,
-            'operational.crawl_frequency_hours' => 6,
-        ];
+        $snapshot = SettingsSnapshot::fromOverrides();
 
         return [
-            'snapshot' => $snapshot,
-            'snapshot_hash' => hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR)),
-            'rules_hash' => hash('sha256', 'rules:v1'),
+            'snapshot' => $snapshot->values,
+            'snapshot_hash' => $snapshot->snapshotHash,
+            'rules_hash' => $snapshot->rulesHash,
         ];
     }
 }

@@ -47,6 +47,17 @@ type Props = {
 
 type FormProps = Pick<Props, 'values' | 'overrides' | 'definitions'>;
 
+export function keysToSync(
+    definitions: Definition[],
+    previous: Record<string, SettingValue>,
+    next: Record<string, SettingValue>,
+    recentlySuccessful: boolean,
+): string[] {
+    return definitions
+        .map((definition) => definition.key)
+        .filter((key) => recentlySuccessful || previous[key] !== next[key]);
+}
+
 function buildFormData(
     definitions: Definition[],
     values: Record<string, SettingValue>,
@@ -110,11 +121,12 @@ function OperationalForm({ values, overrides, definitions }: FormProps) {
     useEffect(() => {
         const previous = previousValues.current;
         previousValues.current = values;
-        const changedKeys = definitions
-            .map((definition) => definition.key)
-            .filter(
-                (key) => recentlySuccessful || previous[key] !== values[key],
-            );
+        const changedKeys = keysToSync(
+            definitions,
+            previous,
+            values,
+            recentlySuccessful,
+        );
 
         if (changedKeys.length === 0) {
             return;

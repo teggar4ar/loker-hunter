@@ -6,7 +6,7 @@ import {
 } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import Operational from '@/pages/settings/operational';
+import Operational, { keysToSync } from '@/pages/settings/operational';
 
 const mocks = vi.hoisted(() => ({
     put: vi.fn(),
@@ -282,6 +282,23 @@ describe('Operational settings page', () => {
             '/settings/operational',
             expect.objectContaining({ preserveScroll: true }),
         );
+    });
+
+    it('syncs only changed keys unless save just succeeded', () => {
+        const next = {
+            ...defaultValues,
+            'operational.ai_daily_cap': 50,
+        };
+
+        expect(keysToSync(definitions, defaultValues, next, false)).toEqual([
+            'operational.ai_daily_cap',
+        ]);
+        expect(keysToSync(definitions, defaultValues, next, true)).toEqual(
+            definitions.map((definition) => definition.key),
+        );
+        expect(
+            keysToSync(definitions, defaultValues, defaultValues, false),
+        ).toEqual([]);
     });
 
     it('enables reset only when an override exists and deletes it by key', () => {

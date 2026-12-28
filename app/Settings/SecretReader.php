@@ -9,9 +9,11 @@ use RuntimeException;
 
 final class SecretReader
 {
+    /**
+     * Binding hanya ada di console; guard ini menahan auto-wiring container di web.
+     */
     public function __construct(Application $app)
     {
-        // Binding hanya ada di console; guard ini menahan auto-wiring container di web.
         if (! $app->runningInConsole()) {
             throw new RuntimeException('SecretReader hanya tersedia untuk proses console.');
         }

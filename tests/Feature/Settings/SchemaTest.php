@@ -4,6 +4,7 @@ use App\Models\Profile;
 use App\Models\Secret;
 use App\Models\Setting;
 use App\Models\SettingVersion;
+use App\Settings\SettingsSnapshot;
 use Illuminate\Support\Facades\Schema;
 
 test('settings tables exist with expected columns', function () {
@@ -39,9 +40,21 @@ test('setting persists value and updated timestamp', function () {
 
 test('setting version persists snapshot and created timestamp', function () {
     $version = SettingVersion::factory()->create();
+    $snapshot = SettingsSnapshot::fromOverrides();
 
     expect($version->fresh()?->snapshot)->toBe($version->snapshot);
+    expect($version->snapshot_hash)->toBe($snapshot->snapshotHash);
+    expect($version->rules_hash)->toBe($snapshot->rulesHash);
     expect($version->created_at)->not->toBeNull();
+});
+
+test('setting versions reject updates and deletes', function () {
+    $version = SettingVersion::factory()->create();
+
+    expect(fn () => $version->update(['snapshot_hash' => str_repeat('a', 64)]))
+        ->toThrow(LogicException::class);
+    expect(fn () => $version->delete())->toThrow(LogicException::class);
+    expect(SettingVersion::query()->count())->toBe(1);
 });
 
 test('secret hides ciphertext', function () {

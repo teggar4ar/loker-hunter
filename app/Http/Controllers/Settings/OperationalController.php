@@ -7,7 +7,6 @@ use App\Settings\ConfigurationStatus;
 use App\Settings\SettingDefinitions;
 use App\Settings\SettingsSnapshot;
 use App\Settings\SettingsStore;
-use App\Settings\SettingsValidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -37,13 +36,10 @@ class OperationalController extends Controller
      */
     public function update(Request $request, SettingsStore $store): RedirectResponse
     {
-        $validated = SettingsValidator::validateSection(
+        $store->saveSection(
             SettingDefinitions::SECTION_OPERATIONAL,
             $request->except(['_token', '_method']),
-            $store->overrides(),
         );
-
-        $store->saveSection(SettingDefinitions::SECTION_OPERATIONAL, $validated);
 
         return redirect()->back()->with('status', 'Setelan operasional disimpan.');
     }

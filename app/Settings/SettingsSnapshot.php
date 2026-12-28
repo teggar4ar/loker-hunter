@@ -23,17 +23,7 @@ final readonly class SettingsSnapshot implements JsonSerializable
      */
     public static function fromOverrides(array $overrides = []): self
     {
-        $values = SettingDefinitions::defaults();
-
-        foreach ($overrides as $key => $value) {
-            if (! array_key_exists($key, $values)) {
-                throw new InvalidArgumentException("Kunci pengaturan tidak dikenal: {$key}.");
-            }
-
-            $values[$key] = $value;
-        }
-
-        ksort($values);
+        $values = SettingDefinitions::effectiveValues($overrides);
 
         return new self(
             $values,

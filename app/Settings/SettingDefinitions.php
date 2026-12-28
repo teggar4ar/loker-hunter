@@ -146,6 +146,27 @@ final class SettingDefinitions
         return $keys;
     }
 
+    /**
+     * @param  array<string, int|string>  $overrides
+     * @return array<string, int|string>
+     */
+    public static function effectiveValues(array $overrides = []): array
+    {
+        $values = self::defaults();
+
+        foreach ($overrides as $key => $value) {
+            if (! array_key_exists($key, $values)) {
+                throw new InvalidArgumentException("Kunci pengaturan tidak dikenal: {$key}.");
+            }
+
+            $values[$key] = $value;
+        }
+
+        ksort($values);
+
+        return $values;
+    }
+
     public static function has(string $key): bool
     {
         return array_key_exists($key, self::definitions());
@@ -230,6 +251,18 @@ final class SettingDefinitions
                 'left' => self::KEY_BUDGET_WARNING_PCT,
                 'right' => 100,
             ],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function relationMessages(): array
+    {
+        return [
+            self::KEY_BUDGET_TARGET_USD => 'Target biaya bulanan tidak boleh melebihi cap biaya bulanan.',
+            self::KEY_BUDGET_CAP_USD => 'Cap biaya bulanan tidak boleh lebih kecil dari target biaya bulanan.',
+            self::KEY_BUDGET_WARNING_PCT => 'Ambang peringatan biaya harus kurang dari 100.',
         ];
     }
 }
