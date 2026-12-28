@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Settings\SecretReader;
+use App\Settings\SecretWriter;
 use App\Settings\SettingsStore;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -17,6 +19,11 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(SettingsStore::class);
+        $this->app->singleton(SecretWriter::class);
+
+        if ($this->app->runningInConsole()) {
+            $this->app->singleton(SecretReader::class);
+        }
     }
 
     /**
