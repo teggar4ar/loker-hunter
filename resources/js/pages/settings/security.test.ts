@@ -22,7 +22,6 @@ vi.mock('@inertiajs/react', () => ({
             ? children({ errors: {}, processing: false })
             : children,
     Head: () => null,
-    router: { visit: vi.fn() },
     useHttp: () => ({
         get: () => Promise.resolve([]),
     }),

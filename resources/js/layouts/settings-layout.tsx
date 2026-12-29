@@ -13,8 +13,12 @@ import { route } from 'ziggy-js';
 
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const currentPath = usePage().url.split('?')[0];
-    const operationalPath = route('settings.operational.edit');
-    const securityPath = route('security.edit');
+    const operationalPath = route(
+        'settings.operational.edit',
+        undefined,
+        false,
+    );
+    const securityPath = route('security.edit', undefined, false);
 
     return (
         <Box>

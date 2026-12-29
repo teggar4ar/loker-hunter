@@ -61,7 +61,8 @@ vi.mock('ziggy-js', () => {
     };
 
     return {
-        route: (name: string) => paths[name] ?? `/${name}`,
+        route: (name: string, _params?: unknown, absolute = true) =>
+            `${absolute ? 'https://localhost' : ''}${paths[name] ?? `/${name}`}`,
     };
 });
 
