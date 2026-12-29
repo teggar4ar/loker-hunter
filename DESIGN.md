@@ -18,7 +18,7 @@ Warna mengikuti palet default Material UI (`createTheme()`); nilai persisnya mil
 
 ## 3. Typography Rules
 
-Keluarga huruf tunggal: **Poppins** (self-host lewat `@fontsource/poppins`, bobot 400/500/600/700, fallback `sans-serif`). Tanpa CDN dan tanpa perubahan CSP. Skala mengikuti tipografi default Material UI; `fontFamily` tema diisi `Poppins, sans-serif`.
+Keluarga huruf tunggal: **Poppins** (self-host lewat `@fontsource/poppins`, bobot 400/500/700 subset latin, fallback `sans-serif`). Tanpa CDN dan tanpa perubahan CSP. Skala mengikuti tipografi default Material UI; `fontFamily` tema diisi `Poppins, sans-serif`.
 
 Label form memakai floating label bawaan `TextField` outlined Material UI: teks label berada di dalam field dan mengecil ke garis atas saat fokus atau terisi; label di atas field tidak dipakai.
 
