@@ -3,8 +3,8 @@
 ## Repo shape
 
 - `docs/srs.md` — source of truth for **what** the system must do (SRS v2.1).
-- `docs/sdd.md` — **how** it is designed (SDD v0.13, decisions E1–E61).
-- `docs/CHANGELOG.md` — history of doc/design changes (D.1–D.14); not binding.
+- `docs/sdd.md` — **how** it is designed (SDD v0.14, decisions E1–E62).
+- `docs/CHANGELOG.md` — history of doc/design changes (D.1–D.15); not binding.
 - All docs are written in Indonesian.
 - Laravel 13 + Inertia/React/TS/Vite + Fortify scaffold exists (Fase 1: MUI + `ziggy-js`, Tailwind/Wayfinder removed), not the SDD implementation. Only auth/security/dashboard exists; no collector/pipeline/notifier/core app.
 
@@ -30,7 +30,7 @@
 - Every ID must be defined before referenced: table first cell (`FR-*`, `NFR-*`, `BR-*`, `AC-*`, `TBD-*`, `E*`) or numbered heading (`### 1.2 ...`). Ranges like `FR-AUTH-01–09` expand to each ID.
 - SRS owns IDs, defaults, rules, acceptance criteria; SDD owns design. Do not duplicate content. SRS §1.6 maps topic ownership. Conflict: SRS wins on **what**, SDD wins on **how**.
 - New/changed requirement order: SRS → SDD → CHANGELOG entry → link in SDD §10 traceability matrix.
-- Bump version refs together: `docs/srs.md` header + §1.6, `docs/sdd.md` header, CHANGELOG entry. Current: SRS v2.1 ↔ SDD v0.13 (E1–E61, D.1–D.14).
+- Bump version refs together: `docs/srs.md` header + §1.6, `docs/sdd.md` header, CHANGELOG entry. Current: SRS v2.1 ↔ SDD v0.14 (E1–E62, D.1–D.15).
 
 ## Verification
 

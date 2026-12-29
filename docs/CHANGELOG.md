@@ -3,7 +3,7 @@
 Arsip riwayat perubahan dokumen dan keputusan arsitektur/desain. Dokumen aktif adalah `srs.md` (requirement) dan `sdd.md` (desain); riwayat di bawah tidak mengikat perilaku yang berlaku.
 
 - **Bagian 1** — SRS Lampiran D: catatan harmonisasi SRS v1.0–v2.1 dan perubahan dokumen (D.1–D.15).
-- **Bagian 2** — SDD Lampiran A: log keputusan arsitektur lengkap E1–E46, termasuk keputusan yang kemudian digantikan.
+- **Bagian 2** — SDD Lampiran A: log keputusan arsitektur lengkap E1–E62, termasuk keputusan yang kemudian digantikan.
 - **Bagian 3** — SDD Lampiran B: ringkasan perubahan SDD v0.4 dan v0.3.
 
 ---

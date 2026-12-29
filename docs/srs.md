@@ -102,7 +102,7 @@ Istilah domain ada di **Lampiran A**. Istilah desain (mis. inti penilaian, outbo
 | Topik | Pemilik | Dokumen lain |
 |---|---|---|
 | Tujuan, ruang lingkup, kebutuhan pengguna, requirement, aturan bisnis, nilai default, kriteria penerimaan, fase rilis | **SRS** | SDD hanya merujuk ID |
-| Arsitektur, proses runtime, antrean, modul, pilihan teknologi (E1–E60) | **SDD** §3, Lampiran A | SRS merujuk (NFR-TECH-01) |
+| Arsitektur, proses runtime, antrean, modul, pilihan teknologi (E1–E62) | **SDD** §3, Lampiran A | SRS merujuk (NFR-TECH-01) |
 | Use case, peta halaman, perilaku halaman, transisi state pipeline | **SDD** §2 | SRS hanya menyebut nama state dan aturannya |
 | Desain data (tabel, enumerasi, transaksi) | **SDD** §4 | SRS §4.1 memuat persyaratan data saja |
 | Rute web, protokol layanan luar, skema keluaran LLM, perintah CLI | **SDD** §5 | SRS §3.3 memuat aturan antarmuka saja |
@@ -602,7 +602,7 @@ Rancangan infrastruktur dan prosedur: SDD §7.
 
 | ID | Requirement | Prio | Cfg |
 |---|---|---|---|
-| NFR-TECH-01 | Pilihan teknologi (framework, front-end, basis data, antrean, topologi container, CI/CD, distribusi) mengikat sesuai keputusan di SDD §3.11 dan Lampiran A (E1–E60); SRS tidak mengulangnya. Model LLM dipatok dengan ID tetap per profil; evaluasi dapat dijalankan dari web atau CLI (FR-AI-21, FR-LLM-17, FR-AI-29). | MVP | — |
+| NFR-TECH-01 | Pilihan teknologi (framework, front-end, basis data, antrean, topologi container, CI/CD, distribusi) mengikat sesuai keputusan di SDD §3.11 dan Lampiran A (E1–E62); SRS tidak mengulangnya. Model LLM dipatok dengan ID tetap per profil; evaluasi dapat dijalankan dari web atau CLI (FR-AI-21, FR-LLM-17, FR-AI-29). | MVP | — |
 
 #### 3.2.8 Model kapasitas pipeline
 

@@ -10,23 +10,11 @@ Material Design standar: permukaan putih, aksi utama biru Material UI (`#1976d2`
 
 ## 2. Color Palette & Roles
 
-Nilai mengikuti palet default Material UI (`createTheme()`):
+Warna mengikuti palet default Material UI (`createTheme()`); nilai persisnya milik MUI dan tidak disalin di sini agar tidak usang saat upgrade:
 
-| Peran                | Nilai light         | Hex / CSS             |
-| -------------------- | ------------------- | --------------------- |
-| `primary.main`       | blue 700            | `#1976d2`             |
-| `primary.dark`       | blue 800            | `#1565c0`             |
-| `primary.light`      | blue 400            | `#42a5f5`             |
-| `secondary.main`     | purple 500          | `#9c27b0`             |
-| `error.main`         | red 700             | `#d32f2f`             |
-| `warning.main`       | orange 800          | `#ed6c02`             |
-| `info.main`          | lightBlue 700       | `#0288d1`             |
-| `success.main`       | green 800           | `#2e7d32`             |
-| `background.default` | —                   | `#ffffff`             |
-| `background.paper`   | —                   | `#ffffff`             |
-| `text.primary`       | rgba(0, 0, 0, 0.87) | `rgba(0, 0, 0, 0.87)` |
-| `text.secondary`     | rgba(0, 0, 0, 0.6)  | `rgba(0, 0, 0, 0.6)`  |
-| `divider`            | rgba(0, 0, 0, 0.12) | `rgba(0, 0, 0, 0.12)` |
+- `primary` — aksi utama dan tautan.
+- `secondary`, `error`, `warning`, `info`, `success` — varian dan status semantik.
+- `background.default`, `background.paper`, `text.primary`, `text.secondary`, `divider` — permukaan, teks, dan pemisah.
 
 ## 3. Typography Rules
 
@@ -36,14 +24,7 @@ Label form memakai floating label bawaan `TextField` outlined Material UI: teks 
 
 ## 4. Component Stylings
 
-Seluruh komponen memakai gaya default Material UI v9.6.0 tanpa `styleOverrides` global:
-
-- **Button / IconButton:** varian default MUI (`contained`, `outlined`, `text`; warna `primary`, `secondary`, `inherit`, semantik), radius dan elevasi default, teks kapital default.
-- **TextField / Input:** outlined standar MUI dengan `notchedOutline` dan floating label; tinggi, padding, border, dan cincin fokus mengikuti default MUI. Ukuran `small`/`medium` memakai varian bawaan.
-- **Select / Checkbox / Switch / Radio / ToggleButton:** gaya default MUI.
-- **Card / Paper / Accordion / Dialog / Menu / Popover / Drawer / AppBar:** elevasi, radius, dan permukaan default MUI.
-- **Chip / Alert / LinearProgress / List / Tabs / Pagination / Link / Stepper:** gaya default MUI.
-- **Ikon:** `@mui/icons-material` ukuran default.
+Seluruh komponen memakai gaya default Material UI v9.6.0 tanpa `styleOverrides` global (misalnya Button, TextField, Select, Card, Dialog, Menu, Tabs, Alert, Chip, dan List), termasuk elevasi, radius, permukaan, serta cincin fokus bawaannya. Ikon memakai `@mui/icons-material` ukuran default.
 
 ## 5. Layout Principles
 
