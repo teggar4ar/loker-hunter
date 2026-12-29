@@ -2,8 +2,8 @@
 
 > **Versi:** 2.1
 > **Tanggal:** 2026-12-29
-> **Status:** Dokumen requirement resmi proyek, sumber kebenaran tunggal untuk "apa" yang harus dilakukan sistem. Rincian desain ada di `sdd.md` v0.13.
-> **Dokumen pasangan:** `sdd.md` v0.13 (Software Design Document) menjelaskan **bagaimana** requirement di dokumen ini dipenuhi. `CHANGELOG.md` memuat riwayat keputusan dan perubahan.
+> **Status:** Dokumen requirement resmi proyek, sumber kebenaran tunggal untuk "apa" yang harus dilakukan sistem. Rincian desain ada di `sdd.md` v0.14.
+> **Dokumen pasangan:** `sdd.md` v0.14 (Software Design Document) menjelaskan **bagaimana** requirement di dokumen ini dipenuhi. `CHANGELOG.md` memuat riwayat keputusan dan perubahan.
 > **Lisensi proyek:** MIT.
 
 ## Daftar isi
@@ -95,7 +95,7 @@ Istilah domain ada di **Lampiran A**. Istilah desain (mis. inti penilaian, outbo
 
 ### 1.6 Referensi dan pembagian peran dokumen
 
-**Referensi:** `sdd.md` v0.13; `CHANGELOG.md` (riwayat perubahan); panduan struktur SRS dari Perforce (*How to Write a Software Requirements Specification (SRS) Document*).
+**Referensi:** `sdd.md` v0.14; `CHANGELOG.md` (riwayat perubahan); panduan struktur SRS dari Perforce (*How to Write a Software Requirements Specification (SRS) Document*).
 
 **Pembagian kepemilikan** agar tidak ada duplikasi antara SRS dan SDD:
 

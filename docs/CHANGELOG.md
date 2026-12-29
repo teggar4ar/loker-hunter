@@ -2,7 +2,7 @@
 
 Arsip riwayat perubahan dokumen dan keputusan arsitektur/desain. Dokumen aktif adalah `srs.md` (requirement) dan `sdd.md` (desain); riwayat di bawah tidak mengikat perilaku yang berlaku.
 
-- **Bagian 1** — SRS Lampiran D: catatan harmonisasi SRS v1.0–v2.1 dan perubahan dokumen (D.1–D.14).
+- **Bagian 1** — SRS Lampiran D: catatan harmonisasi SRS v1.0–v2.1 dan perubahan dokumen (D.1–D.15).
 - **Bagian 2** — SDD Lampiran A: log keputusan arsitektur lengkap E1–E46, termasuk keputusan yang kemudian digantikan.
 - **Bagian 3** — SDD Lampiran B: ringkasan perubahan SDD v0.4 dan v0.3.
 
@@ -254,6 +254,13 @@ Keputusan desain UI; melengkapi D.13 tanpa mengganti E1–E61. Bila D.1–D.13 b
 | 1 | **Navigasi sidebar/drawer.** Bilah navigasi atas diganti sidebar kiri permanen 240px di desktop (`md+`) dan top bar tipis dengan drawer kiri di HP. Navigasi memuat empat tujuan (Daftar ke `/`, Profil, Sumber, Pengaturan ke `/settings`), lalu username dan tombol Keluar di bagian bawah; drawer tertutup setelah navigasi; dasbor tidak masuk navigasi. Profil dan Sumber tampil nonaktif berlabel "Segera" sampai halamannya tersedia. Pengaturan tetap memakai menu samping di desktop dan daftar bagian satu layar per bagian di HP. | SRS FR-SETTINGS-16; SDD §2.3, §2.4; DESIGN.md §5 |
 | 2 | **Input floating label MUI.** Semua input memakai struktur outlined standar Material UI: `notchedOutline` aktif, garis tepi di takik, floating label yang mengecil dan naik ke garis atas saat fokus/terisi, tinggi medium 40px/small 36px, radius 8px, warna border/hover/fokus/error dari tema. Label di atas field tidak lagi dipakai. | SDD §2.4; DESIGN.md §3, §4 |
 | 3 | **Sinkronisasi rujukan versi.** SRS naik ke v2.1 dan SDD naik ke v0.13; E1–E61 tetap. | SRS header, §1.6; SDD header; CHANGELOG D.14 |
+**D.15 Perubahan SDD v0.14 (2026-12-29): hapus `shared-theme`, kembali ke default Material UI + font Poppins**
+Keputusan pemilik; tanpa perubahan requirement (SRS tetap v2.1; NFR-UX-02 "UI minimal" tetap berlaku). Bila D.1–D.14 berbeda, D.15 yang berlaku untuk tema UI dan menggantikan E61 dengan E62.
+| # | Keputusan | Requirement / bagian terdampak |
+|---|---|---|
+| 1 | **Tema default Material UI (E62).** Seluruh tema `shared-theme` dihapus: `themePrimitives` dan `customizations/` (inputs, data display, feedback, navigation, surfaces) dihapus; palet, radius, shadow, `colorSchemes` gelap, dan seluruh `styleOverrides` komponen kembali ke default Material UI v9.6.0. Aplikasi light-only tanpa mode gelap. Satu-satunya kustomisasi tema adalah `fontFamily: 'Poppins, sans-serif'` di `AppTheme`. Font Poppins dimuat self-host lewat `@fontsource/poppins` (bobot 400/500/600/700), tanpa CDN dan tanpa perubahan CSP; `@fontsource-variable/inter` dihapus. Teks UI tetap Bahasa Indonesia (NFR-UX-07); MUI X tetap tidak dipakai. | NFR-UX-01–09 (tanpa perubahan); SDD §3.11, §10.5, Lampiran A E61/E62; DESIGN.md |
+| 2 | **Issue #23 dipersempit.** Karena `TextField` outlined default MUI sudah memiliki floating label, #23 menjadi migrasi input halaman keamanan dan 2FA ke `TextField` standar + teks Bahasa Indonesia, tanpa pekerjaan tema. Tes khusus `inputsCustomizations` dihapus. | Issue #23; DESIGN.md §3, §4 |
+| 3 | **Sinkronisasi rujukan versi.** SRS tetap v2.1; SDD naik ke v0.14; E61 ditandai digantikan oleh E62. | SRS header, §1.6; SDD header, §10.5, Lampiran A; CHANGELOG D.15 |
 
 ---
 
