@@ -54,7 +54,7 @@ const modalProps = {
     requiresConfirmation: false,
     twoFactorEnabled: false,
     qrCodeSvg: '<svg></svg>',
-    manualSetupKey: 'ABCDEF123456',
+    manualSetupKey: 'KUNCI-CONTOH',
     clearSetupData: vi.fn(),
     fetchSetupData: vi.fn(async () => {}),
     errors: [],
