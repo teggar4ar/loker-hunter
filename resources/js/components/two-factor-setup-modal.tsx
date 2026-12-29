@@ -122,7 +122,7 @@ function TwoFactorSetupStep({
     );
 }
 
-function TwoFactorVerificationStep({
+export function TwoFactorVerificationStep({
     onClose,
     onBack,
 }: {

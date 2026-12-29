@@ -5,14 +5,22 @@ import SettingsLayout from '@/layouts/settings-layout';
 
 const mocks = vi.hoisted(() => ({
     visit: vi.fn(),
+    state: { url: '/settings/operational' },
 }));
 
 const items = vi.hoisted(
-    () => [] as Array<{ label: string; onClick?: () => void }>,
+    () =>
+        [] as Array<{
+            label: string;
+            onClick?: () => void;
+            selected?: boolean;
+            current?: string;
+        }>,
 );
 
 vi.mock('@inertiajs/react', () => ({
-    router: mocks,
+    router: { visit: mocks.visit },
+    usePage: () => ({ url: mocks.state.url }),
 }));
 
 vi.mock('@mui/material', async (importOriginal) => {
@@ -24,15 +32,19 @@ vi.mock('@mui/material', async (importOriginal) => {
         ListItemButton: ({
             children,
             onClick,
+            selected,
+            'aria-current': current,
         }: {
             children?: ReactNode;
             onClick?: () => void;
+            selected?: boolean;
+            'aria-current'?: string;
         }) => {
             const label = (children as { props?: { primary?: string } } | null)
                 ?.props?.primary;
 
             if (label) {
-                items.push({ label, onClick });
+                items.push({ label, onClick, selected, current });
             }
 
             return h('button', { onClick }, children);
@@ -57,6 +69,7 @@ describe('SettingsLayout', () => {
     beforeEach(() => {
         items.length = 0;
         mocks.visit.mockClear();
+        mocks.state.url = '/settings/operational';
     });
 
     it('links Operational and Security sections', () => {
@@ -75,5 +88,19 @@ describe('SettingsLayout', () => {
 
         expect(mocks.visit).toHaveBeenCalledWith('/settings/operational');
         expect(mocks.visit).toHaveBeenCalledWith('/settings/security');
+    });
+
+    it('marks the active settings section from the current url', () => {
+        mocks.state.url = '/settings/security';
+
+        renderToStaticMarkup(createElement(SettingsLayout, null, 'Isi bagian'));
+
+        const operasional = items.find((item) => item.label === 'Operasional');
+        const keamanan = items.find((item) => item.label === 'Keamanan');
+
+        expect(operasional?.selected).toBe(false);
+        expect(operasional?.current).toBeUndefined();
+        expect(keamanan?.selected).toBe(true);
+        expect(keamanan?.current).toBe('page');
     });
 });

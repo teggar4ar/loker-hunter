@@ -7,11 +7,15 @@ import {
     Paper,
     Typography,
 } from '@mui/material';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import type { PropsWithChildren } from 'react';
 import { route } from 'ziggy-js';
 
 export default function SettingsLayout({ children }: PropsWithChildren) {
+    const currentPath = usePage().url.split('?')[0];
+    const operationalPath = route('settings.operational.edit');
+    const securityPath = route('security.edit');
+
     return (
         <Box>
             <Typography variant="h5" component="h1" gutterBottom>
@@ -37,20 +41,25 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                     <List disablePadding>
                         <ListItem disablePadding>
                             <ListItemButton
-                                onClick={() =>
-                                    router.visit(
-                                        route('settings.operational.edit'),
-                                    )
+                                onClick={() => router.visit(operationalPath)}
+                                selected={currentPath === operationalPath}
+                                aria-current={
+                                    currentPath === operationalPath
+                                        ? 'page'
+                                        : undefined
                                 }
-                                selected
                             >
                                 <ListItemText primary="Operasional" />
                             </ListItemButton>
                         </ListItem>
                         <ListItem disablePadding>
                             <ListItemButton
-                                onClick={() =>
-                                    router.visit(route('security.edit'))
+                                onClick={() => router.visit(securityPath)}
+                                selected={currentPath === securityPath}
+                                aria-current={
+                                    currentPath === securityPath
+                                        ? 'page'
+                                        : undefined
                                 }
                             >
                                 <ListItemText primary="Keamanan" />

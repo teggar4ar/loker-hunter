@@ -42,6 +42,7 @@ vi.mock('@inertiajs/react', () => {
                 flash: { status: state.flashStatus },
                 errors: state.errors,
             },
+            url: '/settings/operational',
         }),
         useForm: (initial: Record<string, string>) => {
             state.formData = initial;

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Actions\Fortify\ConfirmTwoFactorAuthentication;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Http\Controllers\ConfirmablePasswordController as AppConfirmablePasswordController;
 use App\Http\Requests\TwoFactorLoginRequest as AppTwoFactorLoginRequest;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
+use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication as FortifyConfirmTwoFactorAuthentication;
 use Laravel\Fortify\Contracts\FailedPasswordConfirmationResponse;
 use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\LoginResponse;
@@ -40,6 +42,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(FailedPasswordConfirmationResponse::class, AppFailedPasswordConfirmationResponse::class);
         $this->app->singleton(LoginResponse::class, AppLoginResponse::class);
         $this->app->singleton(TwoFactorLoginResponse::class, AppTwoFactorLoginResponse::class);
+        $this->app->bind(FortifyConfirmTwoFactorAuthentication::class, ConfirmTwoFactorAuthentication::class);
         $this->app->bind(ConfirmablePasswordController::class, AppConfirmablePasswordController::class);
         $this->app->bind(TwoFactorLoginRequest::class, AppTwoFactorLoginRequest::class);
     }

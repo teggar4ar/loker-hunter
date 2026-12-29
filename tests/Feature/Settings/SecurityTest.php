@@ -135,7 +135,9 @@ test('correct password must be provided to update password', function () {
         ]);
 
     $response
-        ->assertSessionHasErrors('current_password')
+        ->assertSessionHasErrors([
+            'current_password' => 'Password saat ini tidak cocok.',
+        ])
         ->assertRedirect(route('security.edit'));
 });
 
@@ -152,7 +154,9 @@ test('new password must be at least twelve characters', function () {
         ]);
 
     $response
-        ->assertSessionHasErrors('password')
+        ->assertSessionHasErrors([
+            'password' => 'Password minimal 12 karakter.',
+        ])
         ->assertRedirect(route('security.edit'));
 
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
@@ -171,7 +175,9 @@ test('new password must be confirmed', function () {
         ]);
 
     $response
-        ->assertSessionHasErrors('password')
+        ->assertSessionHasErrors([
+            'password' => 'Konfirmasi password tidak cocok.',
+        ])
         ->assertRedirect(route('security.edit'));
 });
 
@@ -224,7 +230,11 @@ test('two factor authentication confirmation rejects invalid code', function () 
         ->withSession(['auth.password_confirmed_at' => time()])
         ->from(route('security.edit'))
         ->post(route('two-factor.confirm'), ['code' => '000000'])
-        ->assertSessionHasErrors('code', null, 'confirmTwoFactorAuthentication');
+        ->assertSessionHasErrors(
+            ['code' => 'Kode autentikasi tidak valid.'],
+            null,
+            'confirmTwoFactorAuthentication',
+        );
 
     expect($user->refresh()->two_factor_confirmed_at)->toBeNull();
 });
