@@ -48,16 +48,16 @@ export default function ManageTwoFactor(props: Props) {
         <Box sx={{ mt: 4 }}>
             <Stack spacing={2}>
                 <Heading
-                    title="Two-factor authentication"
-                    description="Manage your two-factor authentication settings"
+                    title="Autentikasi dua faktor"
+                    description="Kelola pengaturan autentikasi dua faktor akun Anda."
                 />
 
                 {twoFactorEnabled ? (
                     <>
                         <Alert severity="success">
-                            You will be prompted for a secure, random pin during
-                            login, which you can retrieve from the
-                            TOTP-supported application on your phone.
+                            Anda akan diminta memasukkan PIN acak yang aman saat
+                            masuk. PIN dapat diambil dari aplikasi pendukung
+                            TOTP di ponsel Anda.
                         </Alert>
 
                         <TwoFactorRecoveryCodes
@@ -69,10 +69,9 @@ export default function ManageTwoFactor(props: Props) {
                 ) : (
                     <>
                         <Typography variant="body2" color="text.secondary">
-                            When you enable two-factor authentication, you will
-                            be prompted for a secure pin during login. This pin
-                            can be retrieved from a TOTP-supported application
-                            on your phone.
+                            Setelah autentikasi dua faktor aktif, Anda akan
+                            diminta memasukkan PIN aman saat masuk. PIN dapat
+                            diambil dari aplikasi pendukung TOTP di ponsel Anda.
                         </Typography>
 
                         {hasSetupData ? (
@@ -82,7 +81,7 @@ export default function ManageTwoFactor(props: Props) {
                                     startIcon={<ShieldOutlined />}
                                     onClick={() => setShowSetupModal(true)}
                                 >
-                                    Continue setup
+                                    Lanjutkan penyiapan
                                 </Button>
                             </Box>
                         ) : (
@@ -99,7 +98,7 @@ export default function ManageTwoFactor(props: Props) {
                                             startIcon={<ShieldOutlined />}
                                             disabled={processing}
                                         >
-                                            Enable 2FA
+                                            Aktifkan autentikasi dua faktor
                                         </Button>
                                     </Box>
                                 )}

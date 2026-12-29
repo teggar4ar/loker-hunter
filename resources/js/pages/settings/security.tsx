@@ -1,4 +1,4 @@
-import { Box, Button, Paper, Stack, Typography } from '@mui/material';
+import { Box, Button, Paper, Stack } from '@mui/material';
 import { Form, Head } from '@inertiajs/react';
 import { useRef } from 'react';
 import { route } from 'ziggy-js';
@@ -6,6 +6,7 @@ import Heading from '@/components/heading';
 import ManageTwoFactor from '@/components/manage-two-factor';
 import type { Props as ManageTwoFactorProps } from '@/components/manage-two-factor';
 import PasswordInput from '@/components/password-input';
+import SettingsLayout from '@/layouts/settings-layout';
 
 type Props = {
     passwordRules: string;
@@ -16,18 +17,14 @@ export default function Security(props: Props) {
     const currentPasswordInput = useRef<HTMLInputElement>(null);
 
     return (
-        <>
-            <Head title="Security settings" />
-
-            <Typography variant="h5" component="h1" gutterBottom>
-                Settings
-            </Typography>
+        <SettingsLayout>
+            <Head title="Keamanan - Pengaturan" />
 
             <Paper variant="outlined" sx={{ p: 3 }}>
                 <Stack spacing={2.5}>
                     <Heading
-                        title="Update password"
-                        description="Ensure your account is using a long, random password to stay secure"
+                        title="Ubah password"
+                        description="Pastikan akun Anda memakai password yang panjang dan acak agar tetap aman."
                     />
 
                     <Form
@@ -55,10 +52,10 @@ export default function Security(props: Props) {
                                 <PasswordInput
                                     id="current_password"
                                     name="current_password"
-                                    label="Current password"
+                                    label="Password saat ini"
                                     inputRef={currentPasswordInput}
                                     autoComplete="current-password"
-                                    placeholder="Current password"
+                                    placeholder="Masukkan password saat ini"
                                     error={Boolean(errors.current_password)}
                                     helperText={errors.current_password}
                                 />
@@ -66,10 +63,10 @@ export default function Security(props: Props) {
                                 <PasswordInput
                                     id="password"
                                     name="password"
-                                    label="New password"
+                                    label="Password baru"
                                     inputRef={passwordInput}
                                     autoComplete="new-password"
-                                    placeholder="New password"
+                                    placeholder="Masukkan password baru"
                                     passwordRules={props.passwordRules}
                                     error={Boolean(errors.password)}
                                     helperText={errors.password}
@@ -78,9 +75,9 @@ export default function Security(props: Props) {
                                 <PasswordInput
                                     id="password_confirmation"
                                     name="password_confirmation"
-                                    label="Confirm password"
+                                    label="Konfirmasi password"
                                     autoComplete="new-password"
-                                    placeholder="Confirm password"
+                                    placeholder="Masukkan ulang password baru"
                                     passwordRules={props.passwordRules}
                                     error={Boolean(
                                         errors.password_confirmation,
@@ -95,7 +92,7 @@ export default function Security(props: Props) {
                                         disabled={processing}
                                         data-test="update-password-button"
                                     >
-                                        Save
+                                        Simpan
                                     </Button>
                                 </Box>
                             </Stack>
@@ -109,6 +106,6 @@ export default function Security(props: Props) {
                 requiresConfirmation={props.requiresConfirmation}
                 twoFactorEnabled={props.twoFactorEnabled}
             />
-        </>
+        </SettingsLayout>
     );
 }

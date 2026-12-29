@@ -51,7 +51,7 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
 
             setQrCodeSvg(svg);
         } catch {
-            setErrors((previous) => [...previous, 'Failed to fetch QR code']);
+            setErrors((previous) => [...previous, 'Gagal mengambil kode QR']);
             setQrCodeSvg(null);
         }
     }, [get]);
@@ -66,7 +66,7 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
         } catch {
             setErrors((previous) => [
                 ...previous,
-                'Failed to fetch a setup key',
+                'Gagal mengambil kunci penyiapan',
             ]);
             setManualSetupKey(null);
         }
@@ -82,7 +82,7 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
         } catch {
             setErrors((previous) => [
                 ...previous,
-                'Failed to fetch recovery codes',
+                'Gagal mengambil kode pemulihan',
             ]);
             setRecoveryCodesList([]);
         }

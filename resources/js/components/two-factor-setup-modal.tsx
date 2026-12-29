@@ -9,13 +9,10 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
-    FormControl,
-    FormHelperText,
-    FormLabel,
     IconButton,
     InputAdornment,
-    OutlinedInput,
     Stack,
+    TextField,
     Typography,
 } from '@mui/material';
 import { Form } from '@inertiajs/react';
@@ -50,6 +47,7 @@ function TwoFactorSetupStep({
                     <Box
                         sx={{
                             width: 256,
+                            maxWidth: '100%',
                             aspectRatio: '1 / 1',
                             border: 1,
                             borderColor: 'divider',
@@ -81,21 +79,22 @@ function TwoFactorSetupStep({
                     </Button>
 
                     <Typography variant="body2" color="text.secondary">
-                        or, enter the code manually
+                        atau, masukkan kode secara manual
                     </Typography>
 
-                    <FormControl fullWidth>
-                        <FormLabel htmlFor="setup_key">Setup key</FormLabel>
-                        <OutlinedInput
-                            id="setup_key"
-                            size="small"
-                            value={manualSetupKey ?? ''}
-                            readOnly
-                            endAdornment={
-                                manualSetupKey ? (
+                    <TextField
+                        id="setup_key"
+                        label="Kunci penyiapan"
+                        size="small"
+                        fullWidth
+                        value={manualSetupKey ?? ''}
+                        slotProps={{
+                            input: {
+                                readOnly: true,
+                                endAdornment: manualSetupKey ? (
                                     <InputAdornment position="end">
                                         <IconButton
-                                            aria-label="Copy setup key"
+                                            aria-label="Salin kunci penyiapan"
                                             onClick={() =>
                                                 void copy(manualSetupKey)
                                             }
@@ -113,10 +112,10 @@ function TwoFactorSetupStep({
                                     <InputAdornment position="end">
                                         <CircularProgress size={16} />
                                     </InputAdornment>
-                                )
-                            }
-                        />
-                    </FormControl>
+                                ),
+                            },
+                        }}
+                    />
                 </>
             )}
         </Stack>
@@ -150,33 +149,28 @@ function TwoFactorVerificationStep({
 
                 return (
                     <Stack spacing={2.5} sx={{ width: '100%' }}>
-                        <FormControl fullWidth error={Boolean(error)}>
-                            <FormLabel htmlFor="otp">
-                                Authentication code
-                            </FormLabel>
-                            <OutlinedInput
-                                id="otp"
-                                name="code"
-                                value={code}
-                                onChange={(event) =>
-                                    setCode(sanitizeOtp(event.target.value))
-                                }
-                                disabled={processing}
-                                autoFocus
-                                error={Boolean(error)}
-                                slotProps={{
-                                    input: {
-                                        inputMode: 'numeric',
-                                        pattern: '[0-9]*',
-                                        maxLength: OTP_MAX_LENGTH,
-                                        autoComplete: 'one-time-code',
-                                    },
-                                }}
-                            />
-                            {error ? (
-                                <FormHelperText>{error}</FormHelperText>
-                            ) : null}
-                        </FormControl>
+                        <TextField
+                            id="otp"
+                            name="code"
+                            label="Kode autentikasi"
+                            value={code}
+                            onChange={(event) =>
+                                setCode(sanitizeOtp(event.target.value))
+                            }
+                            disabled={processing}
+                            autoFocus
+                            error={Boolean(error)}
+                            helperText={error}
+                            fullWidth
+                            slotProps={{
+                                htmlInput: {
+                                    inputMode: 'numeric',
+                                    pattern: '[0-9]*',
+                                    maxLength: OTP_MAX_LENGTH,
+                                    autoComplete: 'one-time-code',
+                                },
+                            }}
+                        />
 
                         <Stack direction="row" spacing={2}>
                             <Button
@@ -186,7 +180,7 @@ function TwoFactorVerificationStep({
                                 onClick={onBack}
                                 disabled={processing}
                             >
-                                Back
+                                Kembali
                             </Button>
                             <Button
                                 type="submit"
@@ -196,7 +190,7 @@ function TwoFactorVerificationStep({
                                     processing || code.length < OTP_MAX_LENGTH
                                 }
                             >
-                                Confirm
+                                Konfirmasi
                             </Button>
                         </Stack>
                     </Stack>
@@ -239,27 +233,27 @@ export default function TwoFactorSetupModal({
     }>(() => {
         if (twoFactorEnabled) {
             return {
-                title: 'Two-factor authentication enabled',
+                title: 'Autentikasi dua faktor aktif',
                 description:
-                    'Two-factor authentication is now enabled. Scan the QR code or enter the setup key in your authenticator app.',
-                buttonText: 'Close',
+                    'Autentikasi dua faktor kini aktif. Pindai kode QR atau masukkan kunci penyiapan di aplikasi autentikator Anda.',
+                buttonText: 'Tutup',
             };
         }
 
         if (showVerificationStep) {
             return {
-                title: 'Verify authentication code',
+                title: 'Verifikasi kode autentikasi',
                 description:
-                    'Enter the 6-digit code from your authenticator app',
-                buttonText: 'Continue',
+                    'Masukkan 6 digit kode dari aplikasi autentikator Anda',
+                buttonText: 'Lanjutkan',
             };
         }
 
         return {
-            title: 'Enable two-factor authentication',
+            title: 'Aktifkan autentikasi dua faktor',
             description:
-                'To finish enabling two-factor authentication, scan the QR code or enter the setup key in your authenticator app',
-            buttonText: 'Continue',
+                'Untuk menyelesaikan pengaktifan autentikasi dua faktor, pindai kode QR atau masukkan kunci penyiapan di aplikasi autentikator Anda',
+            buttonText: 'Lanjutkan',
         };
     }, [twoFactorEnabled, showVerificationStep]);
 
@@ -340,7 +334,7 @@ export default function TwoFactorSetupModal({
             </DialogContent>
             {!showVerificationStep && twoFactorEnabled ? (
                 <DialogActions>
-                    <Button onClick={handleClose}>Close</Button>
+                    <Button onClick={handleClose}>Tutup</Button>
                 </DialogActions>
             ) : null}
         </Dialog>

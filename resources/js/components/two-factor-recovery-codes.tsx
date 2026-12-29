@@ -65,12 +65,13 @@ export default function TwoFactorRecoveryCodes({
                     >
                         <LockOutlined fontSize="small" aria-hidden="true" />
                         <Typography variant="subtitle1" component="h3">
-                            2FA recovery codes
+                            Kode pemulihan 2FA
                         </Typography>
                     </Stack>
                     <Typography variant="body2" color="text.secondary">
-                        Recovery codes let you regain access if you lose your
-                        2FA device. Store them in a secure password manager.
+                        Kode pemulihan memungkinkan Anda mengakses kembali akun
+                        jika perangkat 2FA hilang. Simpan kode di pengelola
+                        password yang aman.
                     </Typography>
                 </Stack>
 
@@ -95,7 +96,9 @@ export default function TwoFactorRecoveryCodes({
                         }
                         sx={{ alignSelf: { xs: 'flex-start', sm: 'auto' } }}
                     >
-                        {codesAreVisible ? 'Hide' : 'View'} recovery codes
+                        {codesAreVisible
+                            ? 'Sembunyikan kode pemulihan'
+                            : 'Lihat kode pemulihan'}
                     </Button>
 
                     {canRegenerateCodes ? (
@@ -117,7 +120,7 @@ export default function TwoFactorRecoveryCodes({
                                     startIcon={<Refresh />}
                                     aria-describedby="regenerate-warning"
                                 >
-                                    Regenerate codes
+                                    Buat ulang kode
                                 </Button>
                             )}
                         </Form>
@@ -138,9 +141,10 @@ export default function TwoFactorRecoveryCodes({
                                         bgcolor: 'grey.100',
                                         fontFamily: 'monospace',
                                         fontSize: 14,
+                                        overflowX: 'auto',
                                     }}
                                     role="list"
-                                    aria-label="Recovery codes"
+                                    aria-label="Kode pemulihan"
                                 >
                                     {recoveryCodesList.length ? (
                                         <List dense disablePadding>
@@ -169,7 +173,7 @@ export default function TwoFactorRecoveryCodes({
                                     ) : (
                                         <Stack
                                             spacing={1}
-                                            aria-label="Loading recovery codes"
+                                            aria-label="Memuat kode pemulihan"
                                         >
                                             {Array.from(
                                                 { length: 8 },
@@ -189,10 +193,10 @@ export default function TwoFactorRecoveryCodes({
                                     sx={{ mt: 2 }}
                                     id="regenerate-warning"
                                 >
-                                    Each recovery code can be used once to
-                                    access your account and will be removed
-                                    after use. If you need more, click
-                                    Regenerate codes above.
+                                    Setiap kode pemulihan hanya dapat dipakai
+                                    sekali untuk mengakses akun dan akan dihapus
+                                    setelah digunakan. Jika butuh lebih banyak,
+                                    klik Buat ulang kode di atas.
                                 </Alert>
                             </>
                         )}
