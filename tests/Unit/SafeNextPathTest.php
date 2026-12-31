@@ -8,7 +8,7 @@ test('accepts same-origin relative paths', function (string $next) {
     '/dashboard',
     '/jobs?page=2',
     '/jobs?page=2#top',
-    '/jobs/../settings/security',
+    '/jobs/../settings/account',
     '/./relative',
     '/path/with:colon',
 ]);

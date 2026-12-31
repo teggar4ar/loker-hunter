@@ -20,10 +20,10 @@ test('login screen can be rendered', function () {
 });
 
 test('login screen exposes a safe relative next path', function () {
-    $this->get(route('login', ['next' => '/settings/security']))
+    $this->get(route('login', ['next' => '/settings/account']))
         ->assertInertia(fn (Assert $page) => $page
             ->component('auth/login')
-            ->where('next', '/settings/security'),
+            ->where('next', '/settings/account'),
         );
 });
 
@@ -70,11 +70,11 @@ test('login redirects to a safe relative next path', function () {
     $response = $this->post(route('login.store'), [
         'username' => $user->username,
         'password' => 'password',
-        'next' => '/settings/security',
+        'next' => '/settings/account',
     ]);
 
     $this->assertAuthenticatedAs($user);
-    $response->assertRedirect('/settings/security');
+    $response->assertRedirect('/settings/account');
 });
 
 test('login ignores unsafe next paths', function (string $next) {
@@ -170,15 +170,15 @@ test('two factor login preserves a safe next path', function () {
     $this->post(route('login'), [
         'username' => $user->username,
         'password' => 'password',
-        'next' => '/settings/security',
+        'next' => '/settings/account',
     ])
         ->assertRedirect(route('two-factor.login'))
         ->assertSessionHas('login.id', $user->id)
-        ->assertSessionHas('login.next', '/settings/security');
+        ->assertSessionHas('login.next', '/settings/account');
 
     $this->post(route('two-factor.login.store'), [
         'recovery_code' => 'recovery-code-1',
-    ])->assertRedirect('/settings/security');
+    ])->assertRedirect('/settings/account');
 
     $this->assertAuthenticatedAs($user);
 });

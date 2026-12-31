@@ -2,16 +2,14 @@
 
 namespace App\Http\Responses;
 
-use App\Support\SessionRevoker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\PasswordUpdateResponse as PasswordUpdateResponseContract;
 
 class PasswordUpdateResponse implements PasswordUpdateResponseContract
 {
-    public function __construct(private readonly SessionRevoker $sessions) {}
-
     /**
      * Create an HTTP response that represents the object.
      *
@@ -21,8 +19,14 @@ class PasswordUpdateResponse implements PasswordUpdateResponseContract
     {
         $user = $request->user();
 
-        if ($user !== null) {
-            $this->sessions->revoke($user);
+        if ($user !== null && config('session.driver') === 'database') {
+            $connection = config('session.connection');
+            $table = config('session.table', 'sessions');
+
+            DB::connection(is_string($connection) ? $connection : null)
+                ->table(is_string($table) ? $table : 'sessions')
+                ->where('user_id', $user->getAuthIdentifier())
+                ->delete();
         }
 
         Auth::logout();

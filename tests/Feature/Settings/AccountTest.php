@@ -167,7 +167,7 @@ test('username update validates required, type, length, and uniqueness', functio
     ], 'current_password', 'Password saat ini harus berupa teks.'],
 ]);
 
-test('username update with the same normalized username is a no-op and keeps sessions', function () {
+test('username update with the same normalized username still revokes sessions and logs out', function () {
     $user = User::factory()->create(['username' => 'pemilik']);
     $sessionId = Str::random(40);
 
@@ -187,12 +187,12 @@ test('username update with the same normalized username is a no-op and keeps ses
             'current_password' => 'password',
         ])
         ->assertSessionHasNoErrors()
-        ->assertSessionHas('status', 'Username tidak berubah.')
-        ->assertRedirect(route('settings.account.edit'));
+        ->assertSessionHas('status', 'Username diperbarui. Silakan masuk kembali.')
+        ->assertRedirect(route('login'));
 
     expect($user->refresh()->username)->toBe('pemilik');
-    $this->assertDatabaseHas('sessions', ['id' => $sessionId]);
-    $this->assertAuthenticatedAs($user);
+    $this->assertDatabaseMissing('sessions', ['id' => $sessionId]);
+    $this->assertGuest();
 });
 
 test('username update with the same username still requires the current password', function () {
