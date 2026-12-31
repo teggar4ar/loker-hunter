@@ -8,7 +8,6 @@ use App\Models\User;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
-use Laravel\Fortify\Features;
 
 class SecurityController extends Controller
 {
@@ -17,21 +16,14 @@ class SecurityController extends Controller
      */
     public function edit(TwoFactorAuthenticationRequest $request): Response
     {
-        $canManageTwoFactor = Features::canManageTwoFactorAuthentication();
-        $props = [
-            'canManageTwoFactor' => $canManageTwoFactor,
+        $user = $request->user();
+        assert($user instanceof User);
+
+        $request->ensureStateIsValid();
+
+        return Inertia::render('settings/security', [
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
-        ];
-
-        if ($canManageTwoFactor) {
-            $request->ensureStateIsValid();
-
-            $user = $request->user();
-            assert($user instanceof User);
-            $props['twoFactorEnabled'] = $user->hasEnabledTwoFactorAuthentication();
-            $props['requiresConfirmation'] = Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm');
-        }
-
-        return Inertia::render('settings/security', $props);
+            ...$request->twoFactorProps($user),
+        ]);
     }
 }

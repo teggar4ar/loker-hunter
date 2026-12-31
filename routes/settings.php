@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\AccountController;
 use App\Http\Controllers\Settings\OperationalController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -18,4 +19,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/security', [SecurityController::class, 'edit'])
         ->middleware(RequirePassword::class)
         ->name('security.edit');
+
+    Route::get('settings/akun', [AccountController::class, 'edit'])
+        ->name('settings.akun.edit');
+    Route::put('settings/akun', [AccountController::class, 'update'])
+        ->name('settings.akun.update');
 });

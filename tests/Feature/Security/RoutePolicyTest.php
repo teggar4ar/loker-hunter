@@ -60,6 +60,7 @@ test('guests are redirected to login on application routes', function (string $u
     '/settings',
     '/settings/operational',
     '/settings/security',
+    '/settings/akun',
 ]);
 
 test('health stays public without writing a session', function () {
