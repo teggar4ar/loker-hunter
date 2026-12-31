@@ -13,12 +13,16 @@ import { route } from 'ziggy-js';
 
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const currentPath = usePage().url.split('?')[0];
-    const operationalPath = route(
-        'settings.operational.edit',
-        undefined,
-        false,
-    );
-    const securityPath = route('security.edit', undefined, false);
+    const sections = [
+        {
+            label: 'Operasional',
+            path: route('settings.operational.edit', undefined, false),
+        },
+        {
+            label: 'Akun',
+            path: route('settings.account.edit', undefined, false),
+        },
+    ];
 
     return (
         <Box>
@@ -43,32 +47,21 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                     sx={{ p: 1 }}
                 >
                     <List disablePadding>
-                        <ListItem disablePadding>
-                            <ListItemButton
-                                onClick={() => router.visit(operationalPath)}
-                                selected={currentPath === operationalPath}
-                                aria-current={
-                                    currentPath === operationalPath
-                                        ? 'page'
-                                        : undefined
-                                }
-                            >
-                                <ListItemText primary="Operasional" />
-                            </ListItemButton>
-                        </ListItem>
-                        <ListItem disablePadding>
-                            <ListItemButton
-                                onClick={() => router.visit(securityPath)}
-                                selected={currentPath === securityPath}
-                                aria-current={
-                                    currentPath === securityPath
-                                        ? 'page'
-                                        : undefined
-                                }
-                            >
-                                <ListItemText primary="Keamanan" />
-                            </ListItemButton>
-                        </ListItem>
+                        {sections.map((section) => (
+                            <ListItem key={section.path} disablePadding>
+                                <ListItemButton
+                                    onClick={() => router.visit(section.path)}
+                                    selected={currentPath === section.path}
+                                    aria-current={
+                                        currentPath === section.path
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    <ListItemText primary={section.label} />
+                                </ListItemButton>
+                            </ListItem>
+                        ))}
                     </List>
                 </Paper>
                 <Box sx={{ minWidth: 0 }}>{children}</Box>

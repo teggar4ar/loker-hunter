@@ -57,7 +57,7 @@ vi.mock('@mui/material', async (importOriginal) => {
 vi.mock('ziggy-js', () => {
     const paths: Record<string, string> = {
         'settings.operational.edit': '/settings/operational',
-        'security.edit': '/settings/security',
+        'settings.account.edit': '/settings/account',
     };
 
     return {
@@ -73,35 +73,36 @@ describe('SettingsLayout', () => {
         mocks.state.url = '/settings/operational';
     });
 
-    it('links Operational and Security sections', () => {
+    it('links Operational and Account sections', () => {
         const html = renderToStaticMarkup(
             createElement(SettingsLayout, null, 'Isi bagian'),
         );
 
         expect(html).toContain('Operasional');
-        expect(html).toContain('Keamanan');
+        expect(html).toContain('Akun');
+        expect(html).not.toContain('Keamanan');
 
         const operasional = items.find((item) => item.label === 'Operasional');
-        const keamanan = items.find((item) => item.label === 'Keamanan');
+        const account = items.find((item) => item.label === 'Akun');
 
         operasional?.onClick?.();
-        keamanan?.onClick?.();
+        account?.onClick?.();
 
         expect(mocks.visit).toHaveBeenCalledWith('/settings/operational');
-        expect(mocks.visit).toHaveBeenCalledWith('/settings/security');
+        expect(mocks.visit).toHaveBeenCalledWith('/settings/account');
     });
 
     it('marks the active settings section from the current url', () => {
-        mocks.state.url = '/settings/security';
+        mocks.state.url = '/settings/account';
 
         renderToStaticMarkup(createElement(SettingsLayout, null, 'Isi bagian'));
 
         const operasional = items.find((item) => item.label === 'Operasional');
-        const keamanan = items.find((item) => item.label === 'Keamanan');
+        const account = items.find((item) => item.label === 'Akun');
 
         expect(operasional?.selected).toBe(false);
         expect(operasional?.current).toBeUndefined();
-        expect(keamanan?.selected).toBe(true);
-        expect(keamanan?.current).toBe('page');
+        expect(account?.selected).toBe(true);
+        expect(account?.current).toBe('page');
     });
 });

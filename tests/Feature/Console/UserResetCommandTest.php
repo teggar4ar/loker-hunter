@@ -216,9 +216,9 @@ test('user reset cycle restores the account without a session and allows re-enro
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
         ->withHeader('X-CSRF-TOKEN', $csrfToken)
-        ->from(route('settings.akun.edit'))
+        ->from(route('settings.account.edit'))
         ->post(route('two-factor.enable'))
-        ->assertRedirect(route('settings.akun.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     $user->refresh();
 
@@ -232,10 +232,10 @@ test('user reset cycle restores the account without a session and allows re-enro
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
         ->withHeader('X-CSRF-TOKEN', $this->app['session']->token())
-        ->from(route('settings.akun.edit'))
+        ->from(route('settings.account.edit'))
         ->post(route('two-factor.confirm'), ['code' => $code])
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.akun.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     expect($user->refresh()->two_factor_confirmed_at)->not->toBeNull();
 });

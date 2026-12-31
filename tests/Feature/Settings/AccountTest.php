@@ -9,9 +9,10 @@ test('account page is displayed', function () {
     $user = User::factory()->create(['username' => 'pemilik']);
 
     $this->actingAs($user)
-        ->get(route('settings.akun.edit'))
+        ->get(route('settings.account.edit'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
+            ->component('settings/account')
             ->where('username', 'pemilik')
             ->where('canManageTwoFactor', true)
             ->where('twoFactorEnabled', false)
@@ -25,7 +26,7 @@ test('account page renders without two factor when feature is disabled', functio
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->get(route('settings.akun.edit'))
+        ->get(route('settings.account.edit'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('canManageTwoFactor', false)
@@ -35,11 +36,24 @@ test('account page renders without two factor when feature is disabled', functio
 });
 
 test('guests are redirected to login from account settings', function () {
-    $this->get(route('settings.akun.edit'))->assertRedirect(route('login'));
-    $this->put(route('settings.akun.update'), [
+    $this->get(route('settings.account.edit'))->assertRedirect(route('login'));
+    $this->put(route('settings.account.update'), [
         'username' => 'baru',
         'current_password' => 'password',
     ])->assertRedirect(route('login'));
+});
+
+test('account confirmation redirect requires password confirmation and returns to account settings', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('settings.account.confirm'))
+        ->assertRedirect(route('password.confirm'));
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->get(route('settings.account.confirm'))
+        ->assertRedirect(route('settings.account.edit'));
 });
 
 test('username can be updated with the current password and all sessions are revoked', function () {
@@ -59,8 +73,8 @@ test('username can be updated with the current password and all sessions are rev
 
     $response = $this
         ->actingAs($user)
-        ->from(route('settings.akun.edit'))
-        ->put(route('settings.akun.update'), [
+        ->from(route('settings.account.edit'))
+        ->put(route('settings.account.update'), [
             'username' => '  Baru  ',
             'current_password' => 'password',
         ]);
@@ -96,8 +110,8 @@ test('wrong current password is rejected without changing the username or sessio
 
     $response = $this
         ->actingAs($user)
-        ->from(route('settings.akun.edit'))
-        ->put(route('settings.akun.update'), [
+        ->from(route('settings.account.edit'))
+        ->put(route('settings.account.update'), [
             'username' => 'baru',
             'current_password' => 'wrong-password',
         ]);
@@ -106,7 +120,7 @@ test('wrong current password is rejected without changing the username or sessio
         ->assertSessionHasErrors([
             'current_password' => 'Password saat ini tidak cocok.',
         ])
-        ->assertRedirect(route('settings.akun.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     expect($user->refresh()->username)->toBe('lama');
     $this->assertDatabaseHas('sessions', ['id' => $sessionId]);
@@ -119,12 +133,12 @@ test('username update validates required, type, length, and uniqueness', functio
 
     $response = $this
         ->actingAs($user)
-        ->from(route('settings.akun.edit'))
-        ->put(route('settings.akun.update'), $payload);
+        ->from(route('settings.account.edit'))
+        ->put(route('settings.account.update'), $payload);
 
     $response
         ->assertSessionHasErrors([$field => $message])
-        ->assertRedirect(route('settings.akun.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     expect($user->refresh()->username)->toBe('pemilik');
     $this->assertAuthenticatedAs($user);
@@ -167,14 +181,14 @@ test('username update with the same normalized username is a no-op and keeps ses
     ]);
 
     $this->actingAs($user)
-        ->from(route('settings.akun.edit'))
-        ->put(route('settings.akun.update'), [
+        ->from(route('settings.account.edit'))
+        ->put(route('settings.account.update'), [
             'username' => 'Pemilik',
             'current_password' => 'password',
         ])
         ->assertSessionHasNoErrors()
         ->assertSessionHas('status', 'Username tidak berubah.')
-        ->assertRedirect(route('settings.akun.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     expect($user->refresh()->username)->toBe('pemilik');
     $this->assertDatabaseHas('sessions', ['id' => $sessionId]);
@@ -185,15 +199,15 @@ test('username update with the same username still requires the current password
     $user = User::factory()->create(['username' => 'pemilik']);
 
     $this->actingAs($user)
-        ->from(route('settings.akun.edit'))
-        ->put(route('settings.akun.update'), [
+        ->from(route('settings.account.edit'))
+        ->put(route('settings.account.update'), [
             'username' => 'Pemilik',
             'current_password' => 'wrong-password',
         ])
         ->assertSessionHasErrors([
             'current_password' => 'Password saat ini tidak cocok.',
         ])
-        ->assertRedirect(route('settings.akun.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     $this->assertAuthenticatedAs($user);
 });

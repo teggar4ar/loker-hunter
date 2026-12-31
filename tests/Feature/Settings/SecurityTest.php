@@ -4,66 +4,17 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Inertia\Testing\AssertableInertia as Assert;
-use Laravel\Fortify\Features;
 use PragmaRX\Google2FA\Google2FA;
 
-test('security page is displayed', function () {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
-
-    Features::twoFactorAuthentication([
-        'confirm' => true,
-        'confirmPassword' => true,
-    ]);
-
+test('enabling two factor requires password confirmation', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->get(route('security.edit'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('settings/security')
-            ->missing('canManagePasskeys')
-            ->missing('passkeys')
-            ->where('canManageTwoFactor', true)
-            ->where('twoFactorEnabled', false)
-            ->whereType('passwordRules', 'string'),
-        );
-});
+        ->from(route('settings.account.edit'))
+        ->post(route('two-factor.enable'))
+        ->assertRedirect(route('password.confirm'));
 
-test('security page requires password confirmation when enabled', function () {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
-
-    $user = User::factory()->create();
-
-    Features::twoFactorAuthentication([
-        'confirm' => true,
-        'confirmPassword' => true,
-    ]);
-
-    $response = $this->actingAs($user)
-        ->get(route('security.edit'));
-
-    $response->assertRedirect(route('password.confirm'));
-});
-
-test('security page renders without two factor when feature is disabled', function () {
-    config(['fortify.features' => []]);
-
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->get(route('security.edit'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('settings/security')
-            ->missing('canManagePasskeys')
-            ->missing('passkeys')
-            ->where('canManageTwoFactor', false)
-            ->missing('twoFactorEnabled')
-            ->missing('requiresConfirmation'),
-        );
+    expect($user->refresh()->two_factor_secret)->toBeNull();
 });
 
 test('password can be updated and current session is invalidated', function () {
@@ -71,7 +22,7 @@ test('password can be updated and current session is invalidated', function () {
 
     $response = $this
         ->actingAs($user)
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'password',
             'password' => 'new-password',
@@ -109,7 +60,7 @@ test('password update deletes all database sessions for user', function () {
 
     $response = $this
         ->actingAs($user)
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'password',
             'password' => 'new-password',
@@ -127,7 +78,7 @@ test('correct password must be provided to update password', function () {
 
     $response = $this
         ->actingAs($user)
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'wrong-password',
             'password' => 'new-password',
@@ -138,7 +89,7 @@ test('correct password must be provided to update password', function () {
         ->assertSessionHasErrors([
             'current_password' => 'Password saat ini tidak cocok.',
         ])
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 });
 
 test('new password must be at least twelve characters', function () {
@@ -146,7 +97,7 @@ test('new password must be at least twelve characters', function () {
 
     $response = $this
         ->actingAs($user)
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'password',
             'password' => 'short-pass',
@@ -157,7 +108,7 @@ test('new password must be at least twelve characters', function () {
         ->assertSessionHasErrors([
             'password' => 'Password minimal 12 karakter.',
         ])
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
 });
@@ -167,7 +118,7 @@ test('new password must be confirmed', function () {
 
     $response = $this
         ->actingAs($user)
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'password',
             'password' => 'new-password',
@@ -178,7 +129,7 @@ test('new password must be confirmed', function () {
         ->assertSessionHasErrors([
             'password' => 'Konfirmasi password tidak cocok.',
         ])
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 });
 
 test('two factor setup endpoints return setup data', function () {
@@ -208,9 +159,9 @@ test('two factor authentication can be enabled pending confirmation', function (
 
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->post(route('two-factor.enable'))
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     $user->refresh();
 
@@ -228,7 +179,7 @@ test('two factor authentication confirmation rejects invalid code', function () 
 
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->post(route('two-factor.confirm'), ['code' => '000000'])
         ->assertSessionHasErrors(
             ['code' => 'Kode autentikasi tidak valid.'],
@@ -251,10 +202,10 @@ test('two factor authentication confirmation accepts valid code', function () {
 
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
-        ->from(route('security.edit'))
+        ->from(route('settings.account.edit'))
         ->post(route('two-factor.confirm'), ['code' => $code])
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('settings.account.edit'));
 
     expect($user->refresh()->two_factor_confirmed_at)->not->toBeNull();
 });

@@ -59,8 +59,8 @@ test('guests are redirected to login on application routes', function (string $u
     '/dashboard',
     '/settings',
     '/settings/operational',
-    '/settings/security',
-    '/settings/akun',
+    '/settings/account',
+    '/settings/account/confirm',
 ]);
 
 test('health stays public without writing a session', function () {

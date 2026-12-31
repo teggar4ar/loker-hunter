@@ -31,7 +31,7 @@ class AccountController extends Controller
 
         $request->ensureStateIsValid();
 
-        return Inertia::render('settings/akun', [
+        return Inertia::render('settings/account', [
             'username' => $user->username,
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             ...$request->twoFactorProps($user),
@@ -78,7 +78,7 @@ class AccountController extends Controller
 
         if ($user->username === $input['username']) {
             return redirect()
-                ->route('settings.akun.edit')
+                ->route('settings.account.edit')
                 ->with('status', 'Username tidak berubah.');
         }
 
