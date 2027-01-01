@@ -200,10 +200,10 @@ test('two factor challenge limits by real client ip and ignores spoofed headers 
     $ip = '198.51.100.31';
     $this->travelTo(now()->startOfSecond());
 
-    foreach (range(1, 5) as $attempt) {
+    foreach (range(1, 5) as $_) {
         $this->withSession(['login.id' => $user->id])
             ->withServerVariables(['REMOTE_ADDR' => $ip])
-            ->withHeaders(['X-Forwarded-For' => '203.0.113.'.$attempt])
+            ->withHeaders(['X-Forwarded-For' => '203.0.113.'.$_])
             ->from(route('two-factor.login'))
             ->post(route('two-factor.login.store'), ['code' => '000000'])
             ->assertSessionHasErrors('code');

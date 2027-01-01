@@ -282,12 +282,7 @@ test('invalid two factor confirmation keeps login password only', function () {
         ->assertSessionMissing('login.id');
     $this->assertAuthenticatedAs($user);
 });
-test('two factor secrets are encrypted at rest with default recovery codes and never logged or exposed to Inertia', function () {
-    $logged = [];
-    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
-        $logged[] = $event->message.' '.json_encode($event->context);
-    });
-
+test('two factor secret and default recovery codes are encrypted at rest and viewable', function () {
     $user = User::factory()->create();
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
@@ -305,26 +300,29 @@ test('two factor secrets are encrypted at rest with default recovery codes and n
 
     $codes = $user->recoveryCodes();
     expect($codes)->toHaveCount(8);
+    expect(json_decode(decrypt($rawCodes), true))->toBe($codes);
     foreach ($codes as $code) {
         expect($code)->toMatch('/^[A-Za-z0-9]{10}-[A-Za-z0-9]{10}$/');
         expect($rawCodes)->not->toContain($code);
     }
-    expect(json_decode(decrypt($rawCodes), true))->toBe($codes);
 
-    $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->getJson(route('two-factor.qr-code'))
-        ->assertOk();
-    $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->getJson(route('two-factor.secret-key'))
-        ->assertOk();
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
         ->getJson(route('two-factor.recovery-codes'))
         ->assertOk()
         ->assertJson($codes);
+});
+test('two factor secrets never appear in Inertia props or page content', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->from(route('settings.account.edit'))
+        ->post(route('two-factor.enable'))
+        ->assertRedirect(route('settings.account.edit'));
 
+    $user->refresh();
+    $secret = decrypt($user->two_factor_secret);
+    $codes = $user->recoveryCodes();
     $page = $this->actingAs($user)
         ->get(route('settings.account.edit'))
         ->assertOk()
@@ -340,6 +338,35 @@ test('two factor secrets are encrypted at rest with default recovery codes and n
     foreach ($codes as $code) {
         expect($content)->not->toContain($code);
     }
+});
+test('two factor secrets are never written to logs', function () {
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = $event->message.' '.json_encode($event->context);
+    });
+
+    $user = User::factory()->create();
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->from(route('settings.account.edit'))
+        ->post(route('two-factor.enable'))
+        ->assertRedirect(route('settings.account.edit'));
+    $user->refresh();
+    $secret = decrypt($user->two_factor_secret);
+    $codes = $user->recoveryCodes();
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('two-factor.qr-code'))
+        ->assertOk();
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('two-factor.secret-key'))
+        ->assertOk();
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('two-factor.recovery-codes'))
+        ->assertOk();
 
     $logs = implode("\n", $logged);
     expect($logs)->not->toContain($secret);

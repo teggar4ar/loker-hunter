@@ -10,7 +10,7 @@ use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController as Fortif
 class TwoFactorAuthenticationController extends FortifyTwoFactorAuthenticationController
 {
     /**
-     * Enable two factor authentication only for accounts not yet confirmed.
+     * Re-enrollment is only allowed through user:reset, so confirmed accounts are rejected.
      */
     public function store(Request $request, EnableTwoFactorAuthentication $enable): mixed
     {

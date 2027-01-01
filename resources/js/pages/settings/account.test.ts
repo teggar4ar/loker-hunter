@@ -120,6 +120,7 @@ describe('Account settings page', () => {
             }),
         );
         expect(html).toContain('Aktif');
+        expect(html).not.toContain('Aktifkan');
         expect(html).not.toContain('Belum aktif');
         expect(html).toContain('Kode pemulihan 2FA');
         expect(html).not.toContain('Aktifkan autentikasi dua faktor');
