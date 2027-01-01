@@ -16,7 +16,6 @@ class TwoFactorAuthenticationController extends FortifyTwoFactorAuthenticationCo
     {
         $user = $request->user();
         abort_unless($user instanceof User && $user->two_factor_confirmed_at === null, 404);
-        $request->merge(['force' => false]);
 
         return parent::store($request, $enable);
     }
