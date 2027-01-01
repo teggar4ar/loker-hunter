@@ -1,11 +1,11 @@
-import { Alert, Button, Paper, Stack, TextField } from '@mui/material';
+import { Alert, Box, Button, Paper, Stack, TextField } from '@mui/material';
 import { Form, Head, usePage } from '@inertiajs/react';
+import { useRef } from 'react';
 import { route } from 'ziggy-js';
 import Heading from '@/components/heading';
 import ManageTwoFactor from '@/components/manage-two-factor';
 import type { Props as ManageTwoFactorProps } from '@/components/manage-two-factor';
 import PasswordInput from '@/components/password-input';
-import UpdatePasswordForm from '@/components/update-password-form';
 import SettingsLayout from '@/layouts/settings-layout';
 
 type Props = {
@@ -15,6 +15,8 @@ type Props = {
 
 export default function Account(props: Props) {
     const flashStatus = usePage().props.flash?.status ?? null;
+    const passwordInput = useRef<HTMLInputElement>(null);
+    const currentPasswordInput = useRef<HTMLInputElement>(null);
 
     return (
         <SettingsLayout>
@@ -80,7 +82,86 @@ export default function Account(props: Props) {
                 </Paper>
 
                 <Paper variant="outlined" sx={{ p: 3 }}>
-                    <UpdatePasswordForm passwordRules={props.passwordRules} />
+                    <Stack spacing={2.5}>
+                        <Heading
+                            title="Ubah password"
+                            description="Pastikan akun Anda memakai password yang panjang dan acak agar tetap aman."
+                        />
+
+                        <Form
+                            action={route('user-password.update')}
+                            method="put"
+                            options={{ preserveScroll: true }}
+                            resetOnError={[
+                                'password',
+                                'password_confirmation',
+                                'current_password',
+                            ]}
+                            resetOnSuccess
+                            onError={(errors) => {
+                                if (errors.password) {
+                                    passwordInput.current?.focus();
+                                }
+
+                                if (errors.current_password) {
+                                    currentPasswordInput.current?.focus();
+                                }
+                            }}
+                        >
+                            {({ errors, processing }) => (
+                                <Stack spacing={2.5}>
+                                    <PasswordInput
+                                        id="current_password"
+                                        name="current_password"
+                                        label="Password saat ini"
+                                        inputRef={currentPasswordInput}
+                                        autoComplete="current-password"
+                                        placeholder="Masukkan password saat ini"
+                                        error={Boolean(errors.current_password)}
+                                        helperText={errors.current_password}
+                                    />
+
+                                    <PasswordInput
+                                        id="password"
+                                        name="password"
+                                        label="Password baru"
+                                        inputRef={passwordInput}
+                                        autoComplete="new-password"
+                                        placeholder="Masukkan password baru"
+                                        passwordRules={props.passwordRules}
+                                        error={Boolean(errors.password)}
+                                        helperText={errors.password}
+                                    />
+
+                                    <PasswordInput
+                                        id="password_confirmation"
+                                        name="password_confirmation"
+                                        label="Konfirmasi password"
+                                        autoComplete="new-password"
+                                        placeholder="Masukkan ulang password baru"
+                                        passwordRules={props.passwordRules}
+                                        error={Boolean(
+                                            errors.password_confirmation,
+                                        )}
+                                        helperText={
+                                            errors.password_confirmation
+                                        }
+                                    />
+
+                                    <Box>
+                                        <Button
+                                            type="submit"
+                                            variant="contained"
+                                            disabled={processing}
+                                            data-test="update-password-button"
+                                        >
+                                            Simpan
+                                        </Button>
+                                    </Box>
+                                </Stack>
+                            )}
+                        </Form>
+                    </Stack>
                 </Paper>
 
                 <ManageTwoFactor
