@@ -1,5 +1,5 @@
 import ShieldOutlined from '@mui/icons-material/ShieldOutlined';
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { Form } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
@@ -51,6 +51,14 @@ export default function ManageTwoFactor(props: Props) {
                     title="Autentikasi dua faktor"
                     description="Kelola pengaturan autentikasi dua faktor akun Anda."
                 />
+                <Box>
+                    <Chip
+                        size="small"
+                        label={twoFactorEnabled ? 'Aktif' : 'Belum aktif'}
+                        color={twoFactorEnabled ? 'success' : 'default'}
+                        variant={twoFactorEnabled ? 'filled' : 'outlined'}
+                    />
+                </Box>
 
                 {twoFactorEnabled ? (
                     <>

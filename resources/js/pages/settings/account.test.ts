@@ -106,6 +106,58 @@ describe('Account settings page', () => {
             method: 'put',
         });
     });
+    it('shows active two-factor status without a disable control', () => {
+        state.errors = {};
+        state.flashStatus = null;
+        forms.length = 0;
+        const html = renderToStaticMarkup(
+            createElement(Account, {
+                username: 'pemilik',
+                passwordRules: 'minlength: 12',
+                canManageTwoFactor: true,
+                requiresConfirmation: true,
+                twoFactorEnabled: true,
+            }),
+        );
+        expect(html).toContain('Aktif');
+        expect(html).not.toContain('Belum aktif');
+        expect(html).toContain('Kode pemulihan 2FA');
+        expect(html).not.toContain('Aktifkan autentikasi dua faktor');
+        expect(html).not.toContain('Nonaktifkan');
+        expect(html).not.toContain('two-factor.disable');
+        expect(
+            forms.some((form) => form.action === '/two-factor.disable'),
+        ).toBe(false);
+        expect(
+            forms.some((form) => form.method?.toLowerCase() === 'delete'),
+        ).toBe(false);
+    });
+    it('shows inactive two-factor status with activation control only', () => {
+        state.errors = {};
+        state.flashStatus = null;
+        forms.length = 0;
+        const html = renderToStaticMarkup(
+            createElement(Account, {
+                username: 'pemilik',
+                passwordRules: 'minlength: 12',
+                canManageTwoFactor: true,
+                requiresConfirmation: true,
+                twoFactorEnabled: false,
+            }),
+        );
+        expect(html).toContain('Belum aktif');
+        expect(html).toContain('Aktifkan autentikasi dua faktor');
+        expect(html).not.toContain('Nonaktifkan');
+        expect(html).not.toContain('two-factor.disable');
+        expect(forms).toContainEqual({
+            action: '/two-factor.enable',
+            method: 'post',
+        });
+        expect(forms).not.toContainEqual({
+            action: '/user/two-factor-authentication',
+            method: 'delete',
+        });
+    });
 
     it('shows field validation errors and flash status', () => {
         state.errors = {
