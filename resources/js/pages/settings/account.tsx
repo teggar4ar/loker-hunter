@@ -67,14 +67,16 @@ export default function Account(props: Props) {
                                         helperText={errors.current_password}
                                     />
 
-                                    <Button
-                                        type="submit"
-                                        variant="contained"
-                                        disabled={processing}
-                                        data-test="update-username-button"
-                                    >
-                                        Simpan
-                                    </Button>
+                                    <Box>
+                                        <Button
+                                            type="submit"
+                                            variant="contained"
+                                            disabled={processing}
+                                            data-test="update-username-button"
+                                        >
+                                            Simpan
+                                        </Button>
+                                    </Box>
                                 </Stack>
                             )}
                         </Form>

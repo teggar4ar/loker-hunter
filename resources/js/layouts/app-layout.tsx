@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import MenuIcon from '@mui/icons-material/Menu';
+import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import {
     AppBar,
     Box,
@@ -113,7 +114,12 @@ function NavContent({
                         {username}
                     </Typography>
                 ) : null}
-                <Button variant="outlined" fullWidth onClick={onLogout}>
+                <Button
+                    variant="outlined"
+                    startIcon={<LogoutOutlinedIcon />}
+                    fullWidth
+                    onClick={onLogout}
+                >
                     Keluar
                 </Button>
             </Box>
